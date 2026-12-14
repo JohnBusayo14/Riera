@@ -1,7 +1,7 @@
 import 'react-native-reanimated';
 import React, { useState, useEffect } from 'react';
-import { LogBox, Platform, PermissionsAndroid, Vibration, View } from 'react-native';
-import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import { LogBox, Vibration, View } from 'react-native';
+import { NavigationContainer, DefaultTheme, DarkTheme, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -13,6 +13,7 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { usePusherNotifications } from './hooks/usePusherNotifications';
+import { onPhoneTokenChange, prepareAlerts, registerPhone } from './services/pushService';
 import { toastConfig } from './components/AppToast';
 import { BRAND, fontAssets, fontFamily } from './theme/tokens';
 
@@ -23,8 +24,9 @@ import SplashScreen from './screens/SplashScreen';
 
 // 1. CONFIGURE EXPO NOTIFICATIONS BEHAVIOR
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
+  handleNotification: async ({ request }) => ({
+    // Pushes that arrive while the app is open already show as a message inside it.
+    shouldShowBanner: request.trigger?.type !== 'push',
     shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
@@ -33,44 +35,42 @@ Notifications.setNotificationHandler({
 
 LogBox.ignoreLogs(['Sending `onAnimatedValueUpdate`']);
 
+const navigationRef = createNavigationContainerRef();
+
+/** Opens the right page when someone taps a notification. */
+const openFromAlert = (response, user) => {
+  const { content, trigger } = response.notification.request;
+  const orderId = content.data?.orderId || trigger?.remoteMessage?.data?.orderId;
+  const role = (user.role || user.Role || '').toUpperCase();
+  if (orderId && role === 'BUYER') navigationRef.navigate('TrackingScreen', { orderId });
+  else navigationRef.dispatch(StackActions.popTo('DrawerRoot', { screen: 'Notifications' }));
+};
+
 const RootNavigation = () => {
   const { currentUser: User, isLoading: IsLoading } = useAuth();
   const { isDark: IsDark, ui } = useTheme();
   const [ShowSplash, setShowSplash] = useState(true);
 
+  const [NavReady, setNavReady] = useState(false);
+  const TappedAlert = Notifications.useLastNotificationResponse();
+  const UserId = User?.id;
+
+  useEffect(() => { prepareAlerts(); }, []);
+
+  // Tells the server which phone to send this person's alerts to.
   useEffect(() => {
-    const setupNotifications = async () => {
-      // 1. Android Channel Setup
-      if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('orders_channel', {
-          name: 'Order Updates',
-          importance: Notifications.AndroidImportance.MAX,
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: ui.primary,
-        });
-      }
+    if (!UserId) return undefined;
+    registerPhone();
+    const listener = onPhoneTokenChange();
+    return () => listener.remove();
+  }, [UserId]);
 
-      // 2. Request Permissions
-      if (Platform.OS === 'android' && Platform.Version >= 33) {
-        await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-      }
-
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status !== 'granted') {
-        console.log('Notification permissions not granted');
-      }
-    };
-
-    setupNotifications();
-
-    const notificationClickSubscription = Notifications.addNotificationResponseReceivedListener(response => {
-      console.log('User tapped notification:', response.notification.request.content.data);
-    });
-
-    return () => {
-      notificationClickSubscription.remove();
-    };
-  }, []);
+  // Also runs when the tap is what opened the app, once the pages are there.
+  useEffect(() => {
+    if (!TappedAlert || !UserId || !NavReady) return;
+    Notifications.clearLastNotificationResponse();
+    openFromAlert(TappedAlert, User);
+  }, [TappedAlert, UserId, NavReady]);
 
   // ✅ Keep Pusher working for Real-time updates without Firebase
   usePusherNotifications(User?.id, (NotificationData) => {
@@ -113,7 +113,7 @@ const RootNavigation = () => {
   };
 
   return (
-    <NavigationContainer theme={CustomAppTheme}>
+    <NavigationContainer ref={navigationRef} theme={CustomAppTheme} onReady={() => setNavReady(true)}>
       {User ? <MainNavigator /> : <AuthNavigator />}
     </NavigationContainer>
   );

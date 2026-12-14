@@ -18,6 +18,7 @@ export default function ReportProblemScreen() {
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [failed, setFailed] = useState(false);
+  const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -34,6 +35,7 @@ export default function ReportProblemScreen() {
       });
       setSent(true);
     } catch (e) {
+      setReason(e.response?.status === 429 ? e.response.data?.message : '');
       setFailed(true);
     } finally {
       setSubmitting(false);
@@ -52,7 +54,7 @@ export default function ReportProblemScreen() {
           onAction={() => emailSupport(`App problem: ${issueType}`, `${description}\n\nPhone: ${Platform.OS}`)}
           style={{ marginBottom: space.lg }}
         >
-          Your report is still here.
+          {reason || 'Your report is still here.'}
         </Notice>
       ) : null}
       <FieldShell label="What is the problem with?">
@@ -65,6 +67,7 @@ export default function ReportProblemScreen() {
       <Field
         label="What happened?"
         multiline
+        maxLength={1500}
         placeholder="What were you doing, and what went wrong?"
         value={description}
         error={error}

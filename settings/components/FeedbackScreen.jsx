@@ -18,6 +18,7 @@ export default function FeedbackScreen() {
   const [category, setCategory] = useState('Suggestion');
   const [message, setMessage] = useState('');
   const [problem, setProblem] = useState(null); // null | 'incomplete' | 'failed'
+  const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
 
@@ -29,6 +30,7 @@ export default function FeedbackScreen() {
       await apiClient.post('/feedback', { rating, category, comment: message, platform: Platform.OS });
       setSent(true);
     } catch (error) {
+      setReason(error.response?.status === 429 ? error.response.data?.message : '');
       setProblem('failed');
     } finally {
       setSubmitting(false);
@@ -50,7 +52,7 @@ export default function FeedbackScreen() {
           onAction={() => emailSupport(`App feedback: ${category}`, `${message}\n\nRating: ${rating} of 5`)}
           style={{ marginBottom: space.lg }}
         >
-          Your message is still here.
+          {reason || 'Your message is still here.'}
         </Notice>
       ) : null}
       <FieldShell label="This is">

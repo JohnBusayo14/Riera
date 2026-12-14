@@ -82,7 +82,8 @@ usePusherNotifications(CurrentUser?.id, async (NewNoti) => {
   Vibration.vibrate([0, 100, 50, 100]);
 
   // ✅ Use ExpoNotifications (renamed import) to play sound and show banner
-  try {
+  // On Android the server's push does this already.
+  if (Platform.OS !== 'android') try {
     await ExpoNotifications.scheduleNotificationAsync({
       content: {
         title: FormattedNoti.title,

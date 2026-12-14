@@ -92,21 +92,22 @@ const DriverDashboard = () => {
     }
   }, []);
 
-  /** Offers and the current delivery. Runs on a timer while the page is open. */
+  /** Offers and the current delivery, which is the offer already taken. Runs on a timer while the page is open. */
   const fetchJobs = useCallback(async () => {
     if (!isVerified) { setLoading(false); return; }
-    const quiet = { _silent: true };
-    const [active, offers] = await Promise.allSettled([
-      apiClient.get('/driver/active-order', { ...quiet, validateStatus: (s) => s === 200 || s === 404 }),
-      apiClient.get('/driver/my-offers', quiet),
-    ]);
-    const list = offers.status === 'fulfilled' && Array.isArray(offers.value.data) ? offers.value.data.map(readJob) : null;
-    if (list) setJobs(list);
-    const reported = active.status === 'fulfilled' && active.value.status === 200 ? active.value.data : null;
-    if (reported && pick(reported, 'orderId')) setActiveJob(readJob(reported));
-    else if (list) setActiveJob(list.find((job) => job.taken) || null);
-    setFailed(offers.status === 'rejected');
-    setLoading(false);
+    try {
+      const { data } = await apiClient.get('/driver/my-offers', { _silent: true });
+      if (Array.isArray(data)) {
+        const list = data.map(readJob);
+        setJobs(list);
+        setActiveJob(list.find((job) => job.taken) || null);
+      }
+      setFailed(false);
+    } catch (error) {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   }, [isVerified]);
 
   const fetchStats = useCallback(async () => {

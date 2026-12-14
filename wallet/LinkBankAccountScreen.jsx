@@ -135,7 +135,7 @@ export default function LinkBankAccountScreen({ navigation, route }) {
             onChangeText={(v) => { setPin(v.replace(/\D/g, '')); setProblem(''); }}
             style={{ marginTop: space.xl }}
           />
-          <Button title="I don't have a PIN yet" variant="ghost" size="sm" onPress={() => navigation.navigate('SetPin')} style={{ alignSelf: 'flex-start', marginTop: -space.sm, paddingHorizontal: 0 }} />
+          <Button title="I don't have a PIN or forgot it" variant="ghost" size="sm" onPress={() => navigation.navigate('SetPin')} style={{ alignSelf: 'flex-start', marginTop: -space.sm, paddingHorizontal: 0 }} />
         </>
       ) : (
         <>

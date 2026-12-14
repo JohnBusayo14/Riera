@@ -59,15 +59,14 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (userData, userToken) => {
     try {
-      setToken(userToken);
-      setCurrentUser(userData);
-      
-      // Store both for persistence
+      // Saved before the screens change: requests read the token from storage
       await AsyncStorage.setItem('agro_token', userToken);
       await AsyncStorage.setItem('agro_user', JSON.stringify(userData));
     } catch (e) {
       console.error("Error saving login data:", e);
     }
+    setToken(userToken);
+    setCurrentUser(userData);
   };
 
 const logout = async () => {
@@ -75,12 +74,13 @@ const logout = async () => {
       // 1. Attempt backend cleanup while token still exists
       const tokenExists = await AsyncStorage.getItem('agro_token');
       if (tokenExists) {
-        try {
-          // Use a timeout or a 'silent' flag if you added one to your config
-          await apiClient.post('/driver/logout-cleanup', {}, { timeout: 3000 });
-        } catch (apiError) {
-          console.log("Backend cleanup skipped or failed:", apiError.message);
-        }
+        // Takes a driver offline, and stops alerts for this person on this phone
+        const results = await Promise.allSettled([
+          apiClient.post('/driver/logout-cleanup', {}, { timeout: 3000 }),
+          apiClient.post('/auth/logout', {}, { timeout: 3000 }),
+        ]);
+        results.filter((r) => r.status === 'rejected')
+          .forEach((r) => console.log("Backend cleanup skipped or failed:", r.reason?.message));
       }
 
       // 2. Clear Local State (Crucial: do this AFTER the API call)

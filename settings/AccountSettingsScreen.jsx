@@ -4,8 +4,7 @@ import Toast from 'react-native-toast-message';
 import { Lock, Mail, Phone, Trash2, User, WifiOff } from 'lucide-react-native';
 import { useAuth } from '../auth/AuthContext';
 import apiClient from '../services/apiClient';
-import { pick } from '../utils/format';
-import ProfessionalModal from '../components/ProfessionalModal';
+import { moneyShort, pick } from '../utils/format';
 import {
   Avatar, Button, EmptyState, Field, Notice, Pill, Row, RowGroup, Screen, Section, Sheet, SkeletonList, Text, space,
 } from '../components/ui';
@@ -73,14 +72,80 @@ function PasswordSheet({ visible, onClose }) {
   );
 }
 
+/** Asks for the password, then deletes. The server says what has to be finished first. */
+function DeleteAccountSheet({ visible, onClose, onDeleted }) {
+  const [password, setPassword] = useState('');
+  const [wrong, setWrong] = useState('');
+  const [problem, setProblem] = useState(null); // null | { title, body, help }
+  const [deleting, setDeleting] = useState(false);
+
+  const close = () => {
+    setPassword('');
+    setWrong('');
+    setProblem(null);
+    onClose();
+  };
+
+  const handleDelete = async () => {
+    if (!password) { setWrong('Enter your password.'); return; }
+    setWrong('');
+    setProblem(null);
+    setDeleting(true);
+    try {
+      await apiClient.post('/auth/delete-account', { password });
+    } catch (error) {
+      const message = error.response?.data?.message;
+      setDeleting(false);
+      if (error.response?.status === 400) setWrong(message || 'That password is not right.');
+      else if (error.response?.status === 409) setProblem({ title: 'Something to finish first', body: message });
+      else setProblem({ title: "We couldn't delete it", body: 'Your account is still active. Try again, or ask our support team to delete it for you.', help: true });
+      return;
+    }
+    onDeleted();
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={close}
+      dismissable={!deleting}
+      title="Delete your account?"
+      footer={<Button title="Delete my account" variant="danger" icon={Trash2} loading={deleting} onPress={handleDelete} />}
+    >
+      {problem ? (
+        <Notice
+          tone="danger"
+          title={problem.title}
+          action={problem.help ? 'Message support on WhatsApp' : undefined}
+          onAction={openWhatsApp}
+          style={{ marginBottom: space.lg }}
+        >
+          {problem.body}
+        </Notice>
+      ) : null}
+      <Text color="inkSoft" style={{ marginBottom: space.lg }}>
+        {`This cannot be undone. Your details, ID photos and bank accounts are removed. Withdraw your money first: anything under ${moneyShort(1000)} is too small to withdraw and will be lost.`}
+      </Text>
+      <Field
+        label="Your password"
+        password
+        autoCapitalize="none"
+        autoComplete="current-password"
+        value={password}
+        error={wrong}
+        onChangeText={(text) => { setPassword(text); setWrong(''); }}
+      />
+    </Sheet>
+  );
+}
+
 export default function AccountSettingsScreen() {
   const { currentUser, token, login, logout } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
-  const [deleteStep, setDeleteStep] = useState(null); // null | 'confirm' | 'failed'
-  const [deleting, setDeleting] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [user, setUser] = useState(null);
   const [form, setForm] = useState({ name: '', email: '', phone: '' });
   const [errors, setErrors] = useState({});
@@ -150,17 +215,10 @@ export default function AccountSettingsScreen() {
     }
   };
 
-  const handleDeleteAccount = async () => {
-    setDeleting(true);
-    try {
-      await apiClient.delete('/auth/profile');
-      setDeleteStep(null);
-      logout();
-    } catch (error) {
-      setDeleteStep('failed');
-    } finally {
-      setDeleting(false);
-    }
+  const handleDeleted = () => {
+    setDeletingAccount(false);
+    Toast.show({ type: 'success', text1: 'Your account was deleted' });
+    logout();
   };
 
   if (loading || !user) {
@@ -222,35 +280,13 @@ export default function AccountSettingsScreen() {
         <Section title="Security">
           <RowGroup>
             <Row icon={Lock} title="Change password" onPress={() => setChangingPassword(true)} />
-            <Row icon={Trash2} danger title="Delete account" subtitle="Removes your account and data for good" onPress={() => setDeleteStep('confirm')} />
+            <Row icon={Trash2} danger title="Delete account" subtitle="Removes your account and data for good" onPress={() => setDeletingAccount(true)} />
           </RowGroup>
         </Section>
       )}
 
       <PasswordSheet visible={changingPassword} onClose={() => setChangingPassword(false)} />
-
-      <ProfessionalModal
-        visible={deleteStep === 'confirm'}
-        onClose={() => setDeleteStep(null)}
-        type="error"
-        title="Delete your account?"
-        message="This cannot be undone. Withdraw any money in your wallet first."
-        buttons={[
-          { text: 'Keep it', style: 'cancel', disabled: deleting },
-          { text: 'Delete', style: 'destructive', loading: deleting, autoClose: false, onPress: handleDeleteAccount },
-        ]}
-      />
-      <ProfessionalModal
-        visible={deleteStep === 'failed'}
-        onClose={() => setDeleteStep(null)}
-        type="warning"
-        title="We couldn't delete it here"
-        message="Your account is still active. Message our support team and ask them to delete it for you."
-        buttons={[
-          { text: 'Not now', style: 'cancel' },
-          { text: 'WhatsApp', onPress: openWhatsApp },
-        ]}
-      />
+      <DeleteAccountSheet visible={deletingAccount} onClose={() => setDeletingAccount(false)} onDeleted={handleDeleted} />
     </Screen>
   );
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { registerPhone } from '../services/pushService';
 import { Bell, BellOff, BellRing, Package, Wallet } from 'lucide-react-native';
 import { Button, Card, EmptyState, Row, RowGroup, Screen, Section, SkeletonList, Text, space } from '../components/ui';
 
@@ -31,7 +32,9 @@ export default function NotificationSettingsScreen() {
 
   const turnOn = async () => {
     if (!permission?.canAskAgain) { Linking.openSettings(); return; }
-    setPermission(await Notifications.requestPermissionsAsync());
+    const next = await Notifications.requestPermissionsAsync();
+    setPermission(next);
+    if (next.granted) registerPhone();
   };
 
   const on = !!permission?.granted;
