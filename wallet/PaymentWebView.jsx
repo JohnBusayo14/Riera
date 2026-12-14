@@ -1,310 +1,115 @@
-// import React, { useState } from 'react';
-// import { StyleSheet, SafeAreaView, TouchableOpacity, Text, View, Alert, ActivityIndicator } from 'react-native';
-// import { WebView } from 'react-native-webview';
-// import { useNavigation, useRoute } from '@react-navigation/native';
-// import { X } from 'lucide-react-native';
-// import { walletApi } from '../api/walletApi';
-
-// export default function PaymentWebView() {
-//   const navigation = useNavigation();
-//   const route = useRoute();
-  
-//   // Safely extract params to avoid "undefined" errors
-//   const { url, reference } = route.params || {}; 
-//   const [verifying, setVerifying] = useState(false);
-
-//   /**
-//    * Listen for Paystack redirect URLs.
-//    * Logic: When Paystack hits the callback/success URL, we trigger the backend verification.
-//    */
-//   const handleNavigationStateChange = async (navState) => {
-//     // Check for common Paystack success redirect patterns
-//     if (
-//       navState.url.includes('callback') || 
-//       navState.url.includes('checkout-success') || 
-//       navState.url.includes('status=success')
-//     ) {
-//       // Small delay to ensure the transaction is recorded on Paystack's end
-//       setTimeout(() => verifyAndClose(), 1500);
-//     }
-//   };
-
-//   const verifyAndClose = async () => {
-//     // Prevent multiple simultaneous verification calls
-//     if (verifying || !reference) return;
-    
-//     setVerifying(true);
-
-//     try {
-//       /**
-//        * BACKEND VERIFICATION
-//        * We pass 'reference' as a key. The walletApi wrapper will 
-//        * format it as 'Reference' for the C# DTO.
-//        */
-//       await walletApi.verifyPayment({ reference: reference });
-      
-//       Alert.alert("Success", "Wallet funded successfully!");
-      
-//       // Navigate back to Wallet. The useFocusEffect in WalletContainer 
-//       // will trigger a fresh balance fetch [cite: 2026-01-09].
-//       navigation.navigate('Wallet', { refresh: true }); 
-      
-//     } catch (error) {
-//       console.error("Verification Error:", error.response?.data || error.message);
-      
-//       // If a 400 error occurs, it usually means it's already processed 
-//       // or the reference was invalid.
-//       Alert.alert(
-//         "Notice", 
-//         "Verification is pending. If your balance hasn't updated in 2 minutes, please contact support."
-//       );
-//       navigation.goBack();
-//     } finally {
-//       setVerifying(false);
-//     }
-//   };
-
-//   // If URL is missing, don't attempt to load the WebView
-//   if (!url) {
-//     return (
-//       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-//         <Text>Invalid Payment Link</Text>
-//         <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 20 }}>
-//           <Text style={{ color: '#16a34a', fontWeight: 'bold' }}>Go Back</Text>
-//         </TouchableOpacity>
-//       </View>
-//     );
-//   }
-
-//   return (
-//     <SafeAreaView style={styles.container}>
-//       <View style={styles.header}>
-//         <TouchableOpacity onPress={() => navigation.goBack()} disabled={verifying}>
-//           <X size={24} color="#0f172a" />
-//         </TouchableOpacity>
-//         <Text style={styles.headerTitle}>Complete Payment</Text>
-//         {verifying ? (
-//           <ActivityIndicator size="small" color="#16a34a" />
-//         ) : (
-//           <View style={{ width: 24 }} />
-//         )}
-//       </View>
-      
-//       <WebView 
-//         source={{ uri: url }} 
-//         onNavigationStateChange={handleNavigationStateChange}
-//         startInLoadingState={true}
-//         renderLoading={() => (
-//           <ActivityIndicator 
-//             style={{ position: 'absolute', top: '50%', left: '45%' }} 
-//             size="large" 
-//             color="#16a34a" 
-//           />
-//         )}
-//         // Safety: ensure external links don't break the flow
-//         onMessage={(event) => {
-//            if(event.nativeEvent.data === 'close') navigation.goBack();
-//         }}
-//       />
-//     </SafeAreaView>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: { flex: 1, backgroundColor: 'white' },
-//   header: { 
-//     height: 55, 
-//     flexDirection: 'row', 
-//     alignItems: 'center', 
-//     justifyContent: 'space-between', 
-//     paddingHorizontal: 15, 
-//     borderBottomWidth: 1, 
-//     borderBottomColor: '#f1f5f9' 
-//   },
-//   headerTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' }
-// });
-
-
-
-
-
-
-
-
-
-// screens/wallet/PaymentWebView.jsx
-// 💳 Paystack Payment Handler - Navigates to Wallet on Success
-
-import React, { useState } from 'react';
-import {
-  StyleSheet, SafeAreaView, TouchableOpacity, Text,
-  View, Alert, ActivityIndicator
-} from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { X, CheckCircle } from 'lucide-react-native';
-
+import { AlertCircle, CheckCircle2, Clock } from 'lucide-react-native';
+import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
+import ProfessionalModal from '../components/ProfessionalModal';
+import { money } from '../utils/format';
+import { Button, EmptyState, IconTile, Screen, Text, space } from '../components/ui';
 
+const RESULT = {
+  paid: { icon: CheckCircle2, title: 'Money added', body: (amount) => `${amount ? money(amount) : 'Your payment'} is in your wallet and ready to use.` },
+  pending: { icon: Clock, title: 'Payment is being confirmed', body: () => 'Your bank is still confirming it. Your balance updates on its own, so please do not pay again.' },
+};
+
+/** Paystack checkout, then confirmation with our server. */
 export default function PaymentWebView({ navigation, route }) {
-  const { url, reference } = route.params || {};
-  const [verifying, setVerifying] = useState(false);
-  const [verified, setVerified] = useState(false);
+  const { ui } = useTheme();
+  const { url, reference, amount } = route.params || {};
+  const [phase, setPhase] = useState('paying'); // paying | checking | paid | pending
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const started = useRef(false);
 
-  const handleNavigationStateChange = async (navState) => {
-    // Check for Paystack success redirect
-    if (
-      navState.url.includes('callback') ||
-      navState.url.includes('checkout-success') ||
-      navState.url.includes('status=success')
-    ) {
-      setTimeout(() => verifyAndClose(), 1000);
-    }
-  };
-
-  const verifyAndClose = async () => {
-    if (verifying || !reference || verified) return;
-
-    setVerifying(true);
-    setVerified(true);
-
+  const verify = async () => {
+    if (!reference) return setPhase('pending');
+    setPhase('checking');
     try {
       await apiClient.post('/wallet/verify', { reference });
-
-      Alert.alert(
-        'Success! 🎉',
-        'Your wallet has been funded successfully!',
-        [
-          {
-            text: 'View Wallet',
-            onPress: () => {
-              // Navigate to Wallet with refresh flag
-              navigation.reset({
-                index: 0,
-                routes: [
-                  { name: 'Wallet', params: { refresh: true } }
-                ],
-              });
-            }
-          }
-        ],
-        { cancelable: false }
-      );
+      setPhase('paid');
     } catch (error) {
       console.error('Verification Error:', error);
-
-      Alert.alert(
-        'Verification Pending',
-        'Your payment is being processed. Balance will update shortly.',
-        [
-          {
-            text: 'Go to Wallet',
-            onPress: () => {
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Wallet', params: { refresh: true } }],
-              });
-            }
-          }
-        ]
-      );
-    } finally {
-      setVerifying(false);
+      setPhase('pending');
     }
   };
+
+  const handleNavigationStateChange = ({ url: current = '' }) => {
+    const finished = current.includes('callback') || current.includes('checkout-success') || current.includes('status=success');
+    if (!finished || started.current) return;
+    started.current = true; // The page reports several URL changes; confirm the payment once.
+    setPhase('checking');
+    setTimeout(verify, 1000);
+  };
+
+  // Someone who topped up during checkout goes back to it, not to the wallet.
+  const routes = navigation.getState?.()?.routes || [];
+  const fromCheckout = /^Market/.test(routes[routes.length - 3]?.name || '');
+  const toWallet = () => navigation.reset({ index: 1, routes: [{ name: 'DrawerRoot' }, { name: 'Wallet' }] });
 
   if (!url) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <Text style={styles.errorText}>Invalid Payment Link</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.goBackButton}>
-          <Text style={styles.goBackText}>Go Back</Text>
-        </TouchableOpacity>
-      </View>
+      <Screen title="Payment">
+        <EmptyState icon={AlertCircle} title="This payment link doesn't work" body="Go back and start the top-up again." action="Go back" onAction={() => navigation.goBack()} />
+      </Screen>
+    );
+  }
+
+  if (phase === 'paid' || phase === 'pending') {
+    const { icon, title, body } = RESULT[phase];
+    return (
+      <Screen
+        header={null}
+        contentStyle={{ justifyContent: 'center', alignItems: 'center' }}
+        footer={(
+          <View style={{ gap: space.sm }}>
+            {fromCheckout ? <Button title="Back to checkout" onPress={() => navigation.pop(2)} /> : null}
+            <Button title="Go to wallet" variant={fromCheckout ? 'ghost' : 'primary'} onPress={toWallet} />
+          </View>
+        )}
+      >
+        <IconTile icon={icon} tone="field" size={88} />
+        <Text variant="display" align="center" accessibilityRole="header" style={{ marginTop: space.xl }}>{title}</Text>
+        <Text color="inkSoft" align="center" style={{ marginTop: space.sm, maxWidth: 320 }}>{body(amount)}</Text>
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => {
-            Alert.alert(
-              'Cancel Payment?',
-              'Are you sure you want to cancel this payment?',
-              [
-                { text: 'No', style: 'cancel' },
-                { text: 'Yes', onPress: () => navigation.goBack() }
-              ]
-            );
-          }}
-          disabled={verifying}
-        >
-          <X size={24} color="#0f172a" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Complete Payment</Text>
-        {verifying ? (
-          <ActivityIndicator size="small" color="#10B981" />
-        ) : (
-          <View style={{ width: 24 }} />
+    <Screen
+      title="Secure payment"
+      subtitle={amount ? `${money(amount)} with Paystack` : 'Paystack'}
+      onBack={() => setConfirmLeave(true)}
+      scroll={false}
+      contentStyle={{ maxWidth: '100%' }}
+    >
+      <WebView
+        source={{ uri: url }}
+        onNavigationStateChange={handleNavigationStateChange}
+        startInLoadingState
+        renderLoading={() => (
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.canvas }}>
+            <ActivityIndicator size="large" color={ui.link} />
+          </View>
         )}
-      </View>
-
-      {verified ? (
-        <View style={[styles.container, styles.centered]}>
-          <CheckCircle size={64} color="#10B981" strokeWidth={2} />
-          <Text style={styles.successText}>Payment Verified!</Text>
-          <Text style={styles.successSubtext}>Redirecting to wallet...</Text>
+      />
+      {phase === 'checking' ? (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.canvas, padding: space.xl }}>
+          <ActivityIndicator size="large" color={ui.link} />
+          <Text variant="heading" align="center" style={{ marginTop: space.lg }}>Confirming your payment</Text>
+          <Text color="inkSoft" align="center" style={{ marginTop: space.xs }}>Please keep the app open.</Text>
         </View>
-      ) : (
-        <WebView
-          source={{ uri: url }}
-          onNavigationStateChange={handleNavigationStateChange}
-          startInLoadingState={true}
-          renderLoading={() => (
-            <ActivityIndicator
-              style={styles.loadingIndicator}
-              size="large"
-              color="#10B981"
-            />
-          )}
-        />
-      )}
-    </SafeAreaView>
+      ) : null}
+      <ProfessionalModal
+        visible={confirmLeave}
+        onClose={() => setConfirmLeave(false)}
+        type="warning"
+        title="Leave this payment?"
+        message="If you have already paid, stay here until we confirm it."
+        buttons={[
+          { text: 'Leave', style: 'destructive', onPress: () => navigation.goBack() },
+          { text: 'Stay', style: 'default' },
+        ]}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
-  centered: { justifyContent: 'center', alignItems: 'center' },
-  header: {
-    height: 55,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9'
-  },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
-  loadingIndicator: { position: 'absolute', top: '50%', left: '45%' },
-  errorText: { fontSize: 18, fontWeight: '700', color: '#EF4444', marginBottom: 20 },
-  goBackButton: {
-    paddingHorizontal: 32,
-    paddingVertical: 16,
-    backgroundColor: '#10B981',
-    borderRadius: 12,
-  },
-  goBackText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
-  successText: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#10B981',
-    marginTop: 20,
-  },
-  successSubtext: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748B',
-    marginTop: 8,
-  },
-});

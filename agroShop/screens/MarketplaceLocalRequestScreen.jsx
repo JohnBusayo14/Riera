@@ -1,37 +1,21 @@
+import React, { useState, useEffect } from 'react';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { 
-  View, StyleSheet, Animated, Dimensions, Alert, 
-  ActivityIndicator, Text, Platform 
-} from 'react-native';
 import * as Location from 'expo-location';
-import { COLORS } from '../../constants';
-import apiClient from '../../services/apiClient';
-import { useAuth } from '../../auth/AuthContext';
-
-// Modular Step Components
-import MarketplaceDestinationStep from '../components/MarketplaceDestinationStep'; // Swapped from RouteStep
+import MarketplaceDestinationStep from '../components/MarketplaceDestinationStep';
 import ReceiverStep from '../../order/components/ReceiverStep';
 import MarketplaceQuoteStep from '../components/MarketplaceQuoteStep';
 
-const { width } = Dimensions.get('window');
-
 export default function MarketplaceLocalRequestScreen({ route, navigation, onBack }) {
   const { cartData } = route.params || {};
-  const { currentUser } = useAuth();
 
   // --- STATE MANAGEMENT ---
   const [ActiveStep, setActiveStep] = useState(1);
-  const [IsProcessing, setIsProcessing] = useState(false);
-  const [IsLocationFetching, setIsLocationFetching] = useState(true);
-  const [WalletBalance, setWalletBalance] = useState(0);
-  const SlideAnimation = useRef(new Animated.Value(0)).current;
 
-  const [FormData, setFormData] = useState({ 
-    produce: 'Marketplace Purchase', 
+  const [FormData, setFormData] = useState({
+    produce: 'Marketplace Purchase',
     weight: cartData?.totalWeight?.toString() || '0',
     items: cartData?.items || [],
-    pickup: 'Agro Central Hub', 
+    pickup: 'Agro Central Hub',
     dropoff: 'Fetching location...',
     latitude: null,
     longitude: null,
@@ -40,14 +24,16 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
   });
 
   // --- LOCATION LOGIC ---
+  // Without GPS the address is typed by hand, so never leave the "fetching" placeholder behind.
+  const ClearPlaceholder = () => setFormData(Prev => ({ ...Prev, dropoff: Prev.dropoff === 'Fetching location...' ? '' : Prev.dropoff }));
+
   const GetUserLocation = async () => {
     try {
-      setIsLocationFetching(true);
+
       let { status } = await Location.requestForegroundPermissionsAsync();
-      
+
       if (status !== 'granted') {
-        Alert.alert("Permission Denied", "Location access is needed for delivery.");
-        setFormData(Prev => ({ ...Prev, dropoff: '' }));
+        ClearPlaceholder();
         return;
       }
 
@@ -60,10 +46,11 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
         longitude: CurrentPos.coords.longitude,
       });
 
-      if (GeoResult.length > 0) {
+      if (GeoResult.length === 0) ClearPlaceholder();
+      else {
         const Addr = GeoResult[0];
         const ReadableAddress = `${Addr.name || ''} ${Addr.street || ''}, ${Addr.city || Addr.subregion || ''}`.trim();
-        
+
         setFormData(Prev => ({
           ...Prev,
           dropoff: ReadableAddress,
@@ -72,9 +59,8 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
         }));
       }
     } catch (Error) {
-      console.error("Location Error:", Error);
-    } finally {
-      setIsLocationFetching(false);
+      console.warn("Location Error:", Error);
+      ClearPlaceholder();
     }
   };
 
@@ -83,87 +69,55 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
     // fetchWalletBalance() logic here...
   }, []);
 
+  // An address typed by hand has no coordinates, and without them a driver cannot be priced.
+  // Looked up while the buyer fills in the receiver. If it fails, the server tries next.
+  const LocateTypedAddress = async (Address) => {
+    try {
+      const [Place] = await Location.geocodeAsync(`${Address}, Nigeria`);
+      if (!Place) return;
+      setFormData(Prev => (Prev.dropoff === Address && !Prev.latitude
+        ? { ...Prev, latitude: Place.latitude, longitude: Place.longitude }
+        : Prev));
+    } catch (Error) {
+      console.warn("Address lookup failed:", Error);
+    }
+  };
+
   // --- NAVIGATION ---
   const HandleNextStep = () => {
-    if (ActiveStep < 3) {
-      const NewStep = ActiveStep + 1;
-      setActiveStep(NewStep);
-      Animated.timing(SlideAnimation, {
-        toValue: -width * (NewStep - 1),
-        duration: 350,
-        useNativeDriver: true,
-      }).start();
-    }
+    if (ActiveStep === 1 && !FormData.latitude) LocateTypedAddress(FormData.dropoff);
+    setActiveStep((s) => Math.min(3, s + 1));
   };
-const handleTopUp = (shortfall) => {
-    // Navigate to your Wallet/TopUp screen 
-    // You can pass the shortfall amount so the top-up screen pre-fills it
-    navigation.navigate('Wallet', { 
-      screen: 'TopUp', 
-      params: { amount: shortfall } 
-    });
-  };
+const handleTopUp = (shortfall) => navigation.navigate('AddFunds', { amount: shortfall });
   const HandlePrevStep = () => {
-    if (ActiveStep > 1) {
-      const NewStep = ActiveStep - 1;
-      setActiveStep(NewStep);
-      Animated.timing(SlideAnimation, {
-        toValue: -width * (NewStep - 1),
-        duration: 350,
-        useNativeDriver: true,
-      }).start();
-    } else {
-      onBack();
-    }
+    if (ActiveStep > 1) setActiveStep(ActiveStep - 1);
+    else if (onBack) onBack();
+    else navigation.goBack();
   };
 
+  if (ActiveStep === 1) {
+    return (
+      <MarketplaceDestinationStep
+        Form={FormData}
+        setForm={setFormData}
+        onNext={HandleNextStep}
+        onBack={HandlePrevStep}
+        onRefreshLocation={GetUserLocation}
+      />
+    );
+  }
+  if (ActiveStep === 2) {
+    return <ReceiverStep form={FormData} setForm={setFormData} onNext={HandleNextStep} onBack={HandlePrevStep} />;
+  }
   return (
-    <View style={styles.MainContainer}>
-      <Animated.View style={[styles.WizardWrapper, { transform: [{ translateX: SlideAnimation }] }]}>
-        
-        {/* STEP 1: New Animated Destination Step */}
-        <View style={{ width }}>
-          <MarketplaceDestinationStep 
-            Form={FormData} 
-            setForm={setFormData} 
-            onNext={HandleNextStep} 
-            onBack={HandlePrevStep}
-            onRefreshLocation={GetUserLocation}
-          />
-        </View>
-        
-        {/* STEP 2: Receiver Info */}
-        <View style={{ width }}>
-          <ReceiverStep 
-            form={FormData} 
-            setForm={setFormData} 
-            onNext={HandleNextStep} 
-          />
-        </View>
-        
-        {/* STEP 3: Final Quote */}
-        <View style={{ width }}>
-          <MarketplaceQuoteStep 
-            form={FormData} 
-            walletBalance={WalletBalance}
-            cartData={{ items: FormData.items }}
-            onConfirm={(data) => console.log("Submit", data)} 
-            navigation={navigation}
-            onTopUp={handleTopUp}
-            activeStep={ActiveStep} // <-- Pass this down
-            onEdit={() => {
-              setActiveStep(1);
-              Animated.timing(SlideAnimation, { toValue: 0, duration: 300, useNativeDriver: true }).start();
-            }} 
-          />
-        </View>
-
-      </Animated.View>
-    </View>
+    <MarketplaceQuoteStep
+      form={FormData}
+      cartData={cartData}
+      navigation={navigation}
+      onTopUp={handleTopUp}
+      activeStep={ActiveStep}
+      onBack={HandlePrevStep}
+      onEdit={() => setActiveStep(1)}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  MainContainer: { flex: 1, backgroundColor: 'white' },
-  WizardWrapper: { flexDirection: 'row', flex: 1 },
-});

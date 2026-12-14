@@ -1,16 +1,10 @@
-// Replace with your actual backend IP/URL
-const API_BASE_URL = 'http://192.168.1.100:5000'; 
+import { API_URL } from '@env';
 
+/** Uploaded images can come back as a path on the API server. Returns a full URL, or null. */
 export const getValidUri = (url) => {
   if (!url || typeof url !== 'string' || url.trim() === '') return null;
 
-  // Handle relative paths from backend
-  let sanitizedUrl = url.replace(/\\/g, '/');
-  
-  if (!sanitizedUrl.startsWith('http')) {
-    // If it starts with /uploads, add the base URL
-    sanitizedUrl = `${API_BASE_URL}${sanitizedUrl.startsWith('/') ? '' : '/'}${sanitizedUrl}`;
-  }
-
-  return sanitizedUrl;
+  const sanitizedUrl = url.replace(/\\/g, '/');
+  if (/^(https?:|file:|content:|data:)/.test(sanitizedUrl)) return sanitizedUrl;
+  return `${API_URL}${sanitizedUrl.startsWith('/') ? '' : '/'}${sanitizedUrl}`;
 };

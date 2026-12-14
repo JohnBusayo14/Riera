@@ -3,15 +3,9 @@
     "name": "AgroMove",
     "slug": "frontend",
     "version": "1.0.1",
-    "jsEngine": "hermes",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "notification": {
-      "icon": "./assets/ic_stat_ri.png",
-      "color": "#10b981",
-      "androidMode": "default"
-    },
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
@@ -46,8 +40,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
-      },
-      "edgeToEdgeEnabled": true
+      }
     },
     "extra": {
       "eas": {
@@ -67,12 +60,13 @@
         {
           "icon": "./assets/ic_stat_ri.png",
           "color": "#10b981",
-          "sounds": ["./assets/sounds/doorbell.wav"]
+          "sounds": [
+            "./assets/sounds/doorbell.wav"
+          ]
         }
       ],
       "@react-native-community/datetimepicker",
       "expo-image-picker"
-    
     ],
     "owner": "johnbusayo14"
   }

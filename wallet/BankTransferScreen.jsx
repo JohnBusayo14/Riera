@@ -1,234 +1,76 @@
 import React, { useState } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  TouchableOpacity, 
-  ScrollView, 
-  Alert, 
-  Clipboard, // Ensure @react-native-clipboard/clipboard is installed for production
-  SafeAreaView,
-  StatusBar,
-  Platform
-} from 'react-native';
+import { Share } from 'react-native';
 import { CommonActions, useNavigation, useRoute } from '@react-navigation/native';
-import { ArrowLeft, Copy, Info } from 'lucide-react-native';
-
-// Professional context and theme integration
-import { useTheme } from '../context/ThemeContext';
-import Button from '../components/Button';
-import Card from '../components/Card';
+import { Info, Share2 } from 'lucide-react-native';
 import { walletApi } from '../api/walletApi';
+import ProfessionalModal from '../components/ProfessionalModal';
+import { money } from '../utils/format';
+import { Button, Card, KeyValue, Notice, Screen, TearLine, Text, space } from '../components/ui';
 
-/**
- * BankTransferScreen
- * Handles ZAR manual transfers for South African users [cite: 2026-01-28].
- * All verification logic resides on the backend [cite: 2026-01-09].
- */
+const BANK_DETAILS = {
+  bank: 'Standard Bank / Riera Virtual Account',
+  accountNumber: '10192837465',
+  accountName: 'RieRa Logistics',
+};
+
 export default function BankTransferScreen() {
-  const Navigation = useNavigation();
-  const Route = useRoute();
-  const { colors: Colors, isDark: IsDark } = useTheme();
-  
-  // Gets amount from navigation params
-  const { amount: PassedAmount } = Route.params || { amount: 0 };
-  
-  // --- STATE DEFINITIONS (PascalCase) [cite: 2026-01-23] ---
-  const [Loading, setLoading] = useState(false);
+  const navigation = useNavigation();
+  const route = useRoute();
+  const amount = Number(route.params?.amount) || 0;
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
 
-  // South African Virtual Account Details
-  const BankDetails = {
-    Bank: "Standard Bank / Riera Virtual Account",
-    AccountNumber: "10192837465",
-    AccountName: "RieRa Logistics - Virtual ZAR"
-  };
+  const onShare = () => Share.share({
+    message: `${BANK_DETAILS.bank}\nAccount name: ${BANK_DETAILS.accountName}\nAccount number: ${BANK_DETAILS.accountNumber}\nAmount: ${money(amount)}`,
+  }).catch(() => {});
 
-  // --- UI THEME MAPPING ---
-  const UI_THEME = {
-    Background: Colors.Background,
-    Surface: Colors.Surface,
-    TextPrimary: Colors.TextPrimary,
-    TextSecondary: Colors.TextSecondary,
-    Primary: Colors.Primary,
-    Border: Colors.Border,
-    Warning: '#fff7ed',
-    WarningText: '#9a3412'
-  };
+  const goToWallet = () => navigation.dispatch(CommonActions.reset({
+    index: 0,
+    routes: [{ name: 'DrawerRoot', state: { routes: [{ name: 'MainTabs', state: { routes: [{ name: 'Wallet' }] } }] } }],
+  }));
 
-  const HandleCopy = (TextToCopy, Label) => {
-    Clipboard.setString(TextToCopy);
-    Alert.alert('Copied!', `${Label} has been copied to your clipboard.`);
-  };
-
-  const HandleConfirmTransfer = async () => {
-    if (!PassedAmount || PassedAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Please go back and enter a valid amount.');
-      return;
-    }
-
+  const handleConfirmTransfer = async () => {
     setLoading(true);
     try {
-      /** * Notify backend. 
-       * Calculations performed in backend [cite: 2026-01-09] 
-       */
-      await walletApi.fundWallet(PassedAmount, 'BANK_TRANSFER');
-
-      Alert.alert(
-        'Transfer Notified',
-        'Our South African finance team will verify the ZAR deposit within 5-10 minutes.',
-        [{ 
-          text: 'Return to Wallet', 
-          onPress: () => {
-            Navigation.dispatch(
-              CommonActions.reset({
-                index: 0,
-                routes: [
-                  {
-                    name: 'DrawerRoot',
-                    state: {
-                      routes: [
-                        {
-                          name: 'MainTabs',
-                          state: {
-                            routes: [{ name: 'Wallet' }],
-                          },
-                        },
-                      ],
-                    },
-                  },
-                ],
-              })
-            );
-          }
-        }]
-      );
-    } catch (Err) {
-      console.error("RieRa Transfer error:", Err);
-      Alert.alert('Notification Failed', 'Could not record your request. Please check your internet connection.');
+      await walletApi.notifyManualTransfer({ Amount: amount, Method: 'BANK_TRANSFER' });
+      setResult({
+        type: 'success',
+        title: 'We are checking your transfer',
+        message: 'Your wallet is updated once the deposit is confirmed, usually within 5 to 10 minutes.',
+        buttons: [{ text: 'Back to wallet', onPress: goToWallet }],
+      });
+    } catch (err) {
+      console.error('Transfer notification error:', err);
+      setResult({
+        type: 'error',
+        title: "We couldn't record your transfer",
+        message: 'Check your connection and try again. If you already paid, keep your proof of payment.',
+        buttons: [{ text: 'Close', style: 'cancel' }],
+      });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={[styles.Container, { backgroundColor: UI_THEME.Background }]}>
-      <StatusBar barStyle={IsDark ? 'light-content' : 'dark-content'} />
-      
-      <SafeAreaView style={[styles.HeaderWrapper, { backgroundColor: UI_THEME.Surface, borderBottomColor: UI_THEME.Border }]}>
-        <View style={styles.CompactHeader}>
-          <TouchableOpacity 
-            style={styles.BackButton} 
-            onPress={() => Navigation.goBack()}
-          >
-            <ArrowLeft size={24} color={UI_THEME.TextPrimary} strokeWidth={3} />
-          </TouchableOpacity>
-          <Text style={[styles.HeaderTitle, { color: UI_THEME.TextPrimary }]}>Bank Transfer</Text>
-          <View style={{ width: 40 }} /> 
-        </View>
-      </SafeAreaView>
-
-      <ScrollView contentContainerStyle={styles.Content} showsVerticalScrollIndicator={false}>
-        <View style={styles.InstructionBox}>
-          <Text style={[styles.AmountTitle, { color: UI_THEME.TextPrimary }]}>
-            R {Number(PassedAmount).toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
-          </Text>
-          <Text style={[styles.Subtitle, { color: UI_THEME.TextSecondary }]}>
-            Transfer the exact amount in Rands to the virtual account details listed below.
-          </Text>
-        </View>
-
-        <Card style={[styles.AccountCard, { backgroundColor: UI_THEME.Surface, borderColor: UI_THEME.Border }]}>
-          <View style={styles.DetailItem}>
-            <Text style={[styles.Label, { color: UI_THEME.TextSecondary }]}>BANK NAME</Text>
-            <Text style={[styles.Value, { color: UI_THEME.TextPrimary }]}>{BankDetails.Bank}</Text>
-          </View>
-
-          <View style={[styles.Line, { backgroundColor: UI_THEME.Border }]} />
-
-          <View style={styles.DetailItem}>
-            <Text style={[styles.Label, { color: UI_THEME.TextSecondary }]}>ACCOUNT NUMBER</Text>
-            <View style={styles.Row}>
-              <Text style={[styles.AcctNumber, { color: UI_THEME.Primary }]}>{BankDetails.AccountNumber}</Text>
-              <TouchableOpacity 
-                style={[styles.CopyBtn, { backgroundColor: IsDark ? '#1E293B' : '#F1F5F9' }]} 
-                onPress={() => HandleCopy(BankDetails.AccountNumber, 'Account Number')}
-              >
-                <Copy size={14} color={UI_THEME.Primary} style={{ marginRight: 4 }} />
-                <Text style={[styles.CopyText, { color: UI_THEME.Primary }]}>COPY</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <View style={[styles.Line, { backgroundColor: UI_THEME.Border }]} />
-
-          <View style={styles.DetailItem}>
-            <Text style={[styles.Label, { color: UI_THEME.TextSecondary }]}>ACCOUNT NAME</Text>
-            <View style={styles.Row}>
-              <Text style={[styles.Value, { color: UI_THEME.TextPrimary }]}>{BankDetails.AccountName}</Text>
-              <TouchableOpacity 
-                style={[styles.CopyBtn, { backgroundColor: IsDark ? '#1E293B' : '#F1F5F9' }]} 
-                onPress={() => HandleCopy(BankDetails.AccountName, 'Account Name')}
-              >
-                <Text style={[styles.CopyText, { color: UI_THEME.Primary }]}>COPY</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Card>
-
-        <View style={[styles.InfoBox, { backgroundColor: IsDark ? '#2C1B0E' : '#fff7ed' }]}>
-          <Info size={16} color={UI_THEME.WarningText} style={{ marginBottom: 5 }} />
-          <Text style={[styles.InfoText, { color: IsDark ? '#FDBA74' : UI_THEME.WarningText }]}>
-            Note: Ensure you use the correct account details. Our backend automated verification [cite: 2026-01-09] depends on precise account matching.
-          </Text>
-        </View>
-
-        <Button
-          title={Loading ? "Syncing..." : "I've Sent the Money"}
-          onPress={HandleConfirmTransfer}
-          loading={Loading}
-          style={styles.Btn}
-        />
-      </ScrollView>
-    </View>
+    <Screen
+      title="Bank transfer"
+      footer={<Button title="I have made the transfer" loading={loading} disabled={!(amount > 0)} onPress={handleConfirmTransfer} />}
+    >
+      <Card>
+        <Text variant="smallStrong" color="inkSoft">Transfer exactly</Text>
+        <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: space.xs }}>{money(amount)}</Text>
+        <TearLine />
+        <KeyValue label="Bank" value={BANK_DETAILS.bank} />
+        <KeyValue label="Account name" value={BANK_DETAILS.accountName} />
+        <Text color="inkSoft" style={{ marginTop: 6 }}>Account number</Text>
+        <Text variant="title" selectable>{BANK_DETAILS.accountNumber}</Text>
+        <Button title="Share these details" icon={Share2} variant="soft" onPress={onShare} style={{ marginTop: space.lg }} />
+      </Card>
+      <Notice tone="warning" icon={Info} title="Pay the exact amount" style={{ marginTop: space.lg }}>
+        A different amount takes longer to match to your wallet. Keep your proof of payment.
+      </Notice>
+      <ProfessionalModal visible={!!result} onClose={() => setResult(null)} {...(result || {})} />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  Container: { flex: 1 },
-  HeaderWrapper: { borderBottomWidth: 1.5 },
-  CompactHeader: { 
-    height: 60, 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    justifyContent: 'space-between', 
-    paddingHorizontal: 20 
-  },
-  BackButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  HeaderTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
-  Content: { padding: 25 },
-  InstructionBox: { marginBottom: 30, alignItems: 'center' },
-  AmountTitle: { fontSize: 36, fontWeight: '900', marginBottom: 10, letterSpacing: -1 },
-  Subtitle: { fontSize: 14, fontWeight: '600', textAlign: 'center', lineHeight: 22 },
-  AccountCard: { 
-    padding: 25, 
-    borderRadius: 28,
-    borderWidth: 1.5,
-    marginBottom: 30,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12
-  },
-  DetailItem: { paddingVertical: 12 },
-  Label: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5, marginBottom: 6 },
-  Value: { fontSize: 16, fontWeight: '800' },
-  AcctNumber: { fontSize: 26, fontWeight: '900' },
-  Row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  CopyBtn: { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, alignItems: 'center' },
-  CopyText: { fontWeight: '900', fontSize: 12 },
-  Line: { height: 1.5, marginVertical: 10 },
-  InfoBox: { marginBottom: 40, padding: 20, borderRadius: 20, alignItems: 'center' },
-  InfoText: { fontSize: 13, fontWeight: '600', textAlign: 'center', lineHeight: 20 },
-  Btn: { borderRadius: 20, height: 60 }
-});

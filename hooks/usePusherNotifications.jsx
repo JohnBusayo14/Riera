@@ -5,7 +5,7 @@ export const usePusherNotifications = (UserId, OnNotificationReceived) => {
   useEffect(() => {
     if (!UserId) return;
 
-    // 1. Subscribe to the specific user channel defined in backend [cite: 2026-01-23]
+    // 1. Subscribe to the specific user channel defined in backend
     const ChannelName = `user-${UserId}`;
     const UserChannel = PusherClient.subscribe(ChannelName);
 

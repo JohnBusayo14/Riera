@@ -1,299 +1,180 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { 
-  View, Text, StyleSheet, FlatList, Image, 
-  TouchableOpacity, ActivityIndicator, SafeAreaView, 
-  Alert, RefreshControl, StatusBar, Dimensions, TextInput 
-} from 'react-native';
-import { 
-  ChevronLeft, Package, Search, Filter, 
-  Plus, Trash2, Layers, EyeOff, Eye, X
-} from 'lucide-react-native';
-
+import React, { useCallback, useMemo, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Toast from 'react-native-toast-message';
+import { PackagePlus, Plus, SearchX, Trash2, WifiOff } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
-import EditProductModal from './EditProductModal'; 
+import ProfessionalModal from '../components/ProfessionalModal';
+import { money } from '../utils/format';
+import { getValidUri } from '../utils/helpers';
+import {
+  Button, Card, ChipRow, EmptyState, IconButton, Photo, Pill, Screen, SearchField, SkeletonList, Text, space,
+} from '../components/ui';
+import EditProductModal from './EditProductModal';
 
-const { width } = Dimensions.get('window');
+/** "NGN 1,200.00 - 3,400.00" from the API becomes "₦1,200.00 to ₦3,400.00". */
+const priceLabel = (product) => {
+  const prices = (String(product.priceRange || '').replace(/,/g, '').match(/\d+(\.\d+)?/g) || []).map(Number);
+  if (!prices.length) return product.price ? money(product.price) : 'No price yet';
+  const [low, high = low] = prices;
+  return low === high ? money(low) : `${money(low)} to ${money(high)}`;
+};
+
+// The API sends a placeholder address when a product has no photo.
+const thumbnail = (product) => (/placeholder/.test(product.thumbnail || '') ? null : getValidUri(product.thumbnail || product.imageUrl));
 
 const Inventory = ({ navigation }) => {
-  const { colors: Colors, isDark: IsDark } = useTheme();
+  const { ui } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filter, setFilter] = useState('All');
+  const [editingId, setEditingId] = useState(null);
+  const [toRemove, setToRemove] = useState(null);
+  const [removing, setRemoving] = useState(false);
 
-  const [Products, setProducts] = useState([]);
-  const [Loading, setLoading] = useState(true);
-  const [Refreshing, setRefreshing] = useState(false);
-  const [SearchQuery, setSearchQuery] = useState(''); 
-  
-  const [editModalVisible, setEditModalVisible] = useState(false);
-  const [selectedProductId, setSelectedProductId] = useState(null);
-
-  const UI = {
-    Bg: IsDark ? '#0F172A' : '#F8FAFC',
-    Card: IsDark ? '#1E293B' : '#FFFFFF',
-    Text: IsDark ? '#F8FAFC' : '#0F172A',
-    Muted: IsDark ? '#94A3B8' : '#64748B',
-    Primary: '#008148',
-    Border: IsDark ? '#334155' : '#E2E8F0',
-    Danger: '#EF4444',
-    Accent: IsDark ? '#0F172A' : '#f1f5f9'
-  };
-
-  const FetchInventory = async () => {
+  const fetchInventory = useCallback(async () => {
     try {
-      const Response = await apiClient.get('/Products/seller/my-products');
-      // Logic check: Ensure we are receiving an array
-      setProducts(Array.isArray(Response.data) ? Response.data : []);
-    } catch (Err) {
-      console.error("Fetch error:", Err);
-      Alert.alert("Sync Error", "Could not refresh inventory from the server.");
+      const response = await apiClient.get('/Products/seller/my-products');
+      const list = Array.isArray(response.data) ? response.data : [];
+      setProducts(list);
+      setFailed(false);
+      return list;
+    } catch (err) {
+      console.error('Fetch error:', err);
+      setFailed(true);
+      return [];
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
-
-  useEffect(() => { FetchInventory(); }, []);
-
-  const OnRefresh = useCallback(() => {
-    setRefreshing(true);
-    FetchInventory();
   }, []);
 
-  const FilteredProducts = useMemo(() => {
-    if (!SearchQuery.trim()) return Products;
-    return Products.filter(p => 
-      p.label?.toLowerCase().includes(SearchQuery.toLowerCase()) || 
-      p.category?.toLowerCase().includes(SearchQuery.toLowerCase())
-    );
-  }, [SearchQuery, Products]);
+  useFocusEffect(useCallback(() => { fetchInventory(); }, [fetchInventory]));
 
-  const HandleDelete = (Id, Label) => {
-    Alert.alert(
-      "Remove Product",
-      `Are you sure you want to delete "${Label}"?`,
-      [
-        { text: "Keep", style: "cancel" },
-        { 
-          text: "Remove", 
-          style: "destructive", 
-          onPress: async () => {
-            try {
-              await apiClient.delete(`/Products/seller/delete/${Id}`);
-              setProducts(Prev => Prev.filter(P => P.id !== Id));
-            } catch (Err) {
-              Alert.alert("Restricted", "Cannot delete items with active pending orders.");
-            }
-          } 
-        }
-      ]
+  const filters = useMemo(() => {
+    const categories = [...new Set(products.map((p) => p.category).filter(Boolean))].sort();
+    return ['All', ...(products.some((p) => p.isAvailable === false) ? ['Live', 'Hidden'] : []), ...categories];
+  }, [products]);
+
+  const filtered = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      const matchesFilter = filter === 'All'
+        || (filter === 'Live' ? p.isAvailable !== false : filter === 'Hidden' ? p.isAvailable === false : p.category === filter);
+      return matchesFilter && (!query || `${p.label} ${p.category}`.toLowerCase().includes(query));
+    });
+  }, [searchQuery, filter, products]);
+
+  const onSaved = async (change) => {
+    const list = await fetchInventory();
+    const now = list.find((p) => p.id === change.id);
+    // Say so if the server kept the old visibility instead of the one chosen.
+    const ignored = now && now.isAvailable != null && now.isAvailable !== change.isAvailable;
+    Toast.show(ignored
+      ? { type: 'info', text1: 'Details saved', text2: `This product is still ${now.isAvailable ? 'live in the market' : 'hidden'}.` }
+      : { type: 'success', text1: 'Changes saved' });
+  };
+
+  const handleDelete = async () => {
+    setRemoving(true);
+    try {
+      await apiClient.delete(`/Products/seller/delete/${toRemove.id}`);
+      setProducts((prev) => prev.filter((p) => p.id !== toRemove.id));
+      Toast.show({ type: 'success', text1: `${toRemove.label} removed` });
+    } catch (err) {
+      Toast.show({ type: 'error', text1: "We couldn't remove it", text2: 'Products with open orders have to stay until the orders are done.' });
+    } finally {
+      setRemoving(false);
+      setToRemove(null);
+    }
+  };
+
+  const renderProduct = ({ item }) => {
+    const sizes = item.stockCount ?? item.gauges?.length;
+    return (
+      <Card padded={false} style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.sm }}>
+        <Pressable
+          onPress={() => setEditingId(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${item.label}`}
+          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Photo uri={thumbnail(item)} style={{ width: 76, height: 76 }} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong" numberOfLines={2}>{item.label}</Text>
+            <Text variant="small" color="inkSoft" numberOfLines={1}>
+              {[item.category, sizes != null && `${sizes} ${sizes === 1 ? 'size' : 'sizes'}`].filter(Boolean).join(' · ')}
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm, marginTop: space.xs }}>
+              <Text variant="bodyStrong" color="link">{priceLabel(item)}</Text>
+              {item.isAvailable === false ? <Pill label="Hidden" /> : null}
+            </View>
+          </View>
+        </Pressable>
+        <IconButton icon={<Trash2 size={19} color={ui.inkSoft} />} label={`Remove ${item.label}`} variant="ghost" size={44} onPress={() => setToRemove(item)} />
+      </Card>
     );
   };
 
-  const RenderProduct = ({ item: Item }) => (
-    <TouchableOpacity 
-      activeOpacity={0.9}
-      style={[styles.ProductCard, { backgroundColor: UI.Card, borderColor: UI.Border }]}
-      onPress={() => {
-        setSelectedProductId(Item.id);
-        setEditModalVisible(true);
-      }}
-    >
-      <View style={styles.ImageWrapper}>
-        <Image 
-          // FIX: Added safe check for thumbnail URL and fallback
-          source={{ 
-            uri: (Item.thumbnail && Item.thumbnail.length > 5) 
-              ? Item.thumbnail 
-              : 'https://via.placeholder.com/150' 
-          }} 
-          style={[styles.ProductImg, { backgroundColor: UI.Bg }]} 
-          resizeMode="cover"
-        />
-        <View style={[styles.StatusPill, { 
-            backgroundColor: Item.isAvailable ? (IsDark ? '#064E3B' : '#DCFCE7') : (IsDark ? '#7F1D1D' : '#FEE2E2'), 
-            borderColor: UI.Card 
-        }]}>
-          {Item.isAvailable ? <Eye size={10} color="#16A34A" /> : <EyeOff size={10} color="#EF4444" />}
-          <Text style={[styles.StatusLabel, { color: Item.isAvailable ? '#16A34A' : '#EF4444' }]}>
-            {Item.isAvailable ? 'LIVE' : 'HIDDEN'}
-          </Text>
-        </View>
-      </View>
+  const addProduct = () => navigation.navigate('AddProduct');
+  const searching = !!searchQuery.trim() || filter !== 'All';
 
-      <View style={styles.ProductContent}>
-        <View style={styles.MetaRow}>
-          <Text style={[styles.CategoryTag, { color: UI.Primary }]}>{Item.category}</Text>
-          <TouchableOpacity onPress={() => HandleDelete(Item.id, Item.label)} style={styles.DeleteIcon}>
-            <Trash2 size={16} color={UI.Muted} />
-          </TouchableOpacity>
-        </View>
-
-        <Text style={[styles.ProductName, { color: UI.Text }]} numberOfLines={1}>{Item.label}</Text>
-        
-        <View style={styles.PriceStockRow}>
-            <View>
-                <Text style={[styles.PriceVal, { color: UI.Text }]}>{Item.priceRange}</Text>
-                <Text style={[styles.CurrencyLabel, { color: UI.Muted }]}>Price Range</Text>
-            </View>
-            <View style={[styles.StockBadge, { backgroundColor: UI.Accent }]}>
-                <Layers size={14} color={UI.Primary} />
-                <Text style={[styles.StockNum, { color: UI.Text }]}>{Item.stockCount} SKUs</Text>
-            </View>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-
-  const handleEdit = (id) => {
-  setSelectedProductId(id); // 1. Set the ID first
-  setEditModalVisible(true); // 2. Then show the modal
-};
   return (
-    <SafeAreaView style={[styles.Main, { backgroundColor: UI.Bg }]}>
-      <StatusBar barStyle={IsDark ? 'light-content' : 'dark-content'} />
-      
-      <View style={[styles.Header, { borderBottomColor: UI.Border, backgroundColor: UI.Card }]}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.CircularBtn}>
-          <ChevronLeft color={UI.Text} size={24} />
-        </TouchableOpacity>
-        <View style={styles.TitleArea}>
-          <Text style={[styles.Title, { color: UI.Text }]}>Catalog</Text>
-          <Text style={[styles.Subtitle, { color: UI.Muted }]}>{Products.length} items listed</Text>
+    <Screen
+      title="Your products"
+      subtitle={loading ? undefined : `${products.length} listed`}
+      right={<Button title="Add" icon={Plus} variant="accent" size="sm" onPress={addProduct} />}
+      headerContent={products.length ? (
+        <View style={{ gap: space.md, marginTop: space.md }}>
+          <SearchField value={searchQuery} onChangeText={setSearchQuery} placeholder="Search your products" />
+          <ChipRow options={filters} value={filter} onChange={setFilter} />
         </View>
-        <TouchableOpacity 
-            style={[styles.AddButton, { backgroundColor: UI.Primary }]} 
-            onPress={() => navigation.navigate('AddProduct')}
-        >
-          <Plus color="white" size={20} />
-          <Text style={styles.AddButtonText}>New</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.SearchSection}>
-        <View style={[styles.SearchBar, { backgroundColor: UI.Card, borderColor: UI.Border }]}>
-            <Search size={18} color={UI.Muted} />
-            <TextInput 
-              style={[styles.Input, { color: UI.Text }]}
-              placeholder="Search inventory..."
-              placeholderTextColor={UI.Muted}
-              value={SearchQuery}
-              onChangeText={setSearchQuery}
-              autoCorrect={false}
-            />
-            {SearchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <X size={16} color={UI.Muted} />
-              </TouchableOpacity>
-            )}
-        </View>
-        <TouchableOpacity style={[styles.ConfigBtn, { backgroundColor: UI.Card, borderColor: UI.Border }]}>
-            <Filter size={18} color={UI.Primary} />
-        </TouchableOpacity>
-      </View>
-
-      {Loading ? (
-        <View style={styles.Loader}>
-          <ActivityIndicator size="large" color={UI.Primary} />
-        </View>
+      ) : null}
+      scroll={false}
+    >
+      {loading ? (
+        <View style={{ paddingHorizontal: space.gutter, paddingTop: space.sm }}><SkeletonList count={5} height={100} /></View>
       ) : (
         <FlatList
-          data={FilteredProducts}
-          keyExtractor={(I) => I.id.toString()}
-          renderItem={RenderProduct}
-          contentContainerStyle={styles.ListContainer}
+          data={filtered}
+          keyExtractor={(item) => String(item.id)}
+          renderItem={renderProduct}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space.xs, paddingBottom: insets.bottom + space.xxl, gap: space.md }}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={Refreshing} onRefresh={OnRefresh} tintColor={UI.Primary} />}
-          ListEmptyComponent={
-            <View style={styles.EmptyWrapper}>
-              <Package size={60} color={UI.Border} />
-              <Text style={[styles.EmptyTitle, { color: UI.Text }]}>
-                {SearchQuery ? "No results found" : "No Produce Listed"}
-              </Text>
-              <Text style={[styles.EmptyBody, { color: UI.Muted }]}>
-                {SearchQuery 
-                  ? `We couldn't find anything matching "${SearchQuery}"`
-                  : "Start selling by adding your first farm-fresh product."}
-              </Text>
-            </View>
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchInventory(); }} tintColor={ui.link} colors={[ui.primary]} />}
+          ListEmptyComponent={failed ? (
+            <EmptyState icon={WifiOff} title="We couldn't load your products" body="Check your connection and try again." action="Try again" onAction={() => { setLoading(true); fetchInventory(); }} />
+          ) : searching ? (
+            <EmptyState icon={SearchX} title="Nothing matches" body="Try another word or category." action="Show everything" onAction={() => { setSearchQuery(''); setFilter('All'); }} />
+          ) : (
+            <EmptyState icon={PackagePlus} title="List your first product" body="Add what you grow and buyers can order it today." action="Add a product" onAction={addProduct} />
+          )}
         />
       )}
 
-     <EditProductModal 
-  visible={editModalVisible} 
-  productId={selectedProductId} // Passing the actual ID here
-  onClose={() => setEditModalVisible(false)}
-  onUpdateSuccess={FetchInventory}
-  UI={UI} // Pass your theme mapping
-/>
-    </SafeAreaView>
+      <EditProductModal visible={!!editingId} productId={editingId} onClose={() => setEditingId(null)} onUpdateSuccess={onSaved} />
+
+      <ProfessionalModal
+        visible={!!toRemove}
+        onClose={() => setToRemove(null)}
+        type="warning"
+        title="Remove this product?"
+        message={toRemove ? `${toRemove.label} will disappear from the market.` : ''}
+        buttons={[
+          { text: 'Keep it', style: 'cancel', disabled: removing },
+          { text: 'Remove', style: 'destructive', loading: removing, autoClose: false, onPress: handleDelete },
+        ]}
+      />
+    </Screen>
   );
 };
-
-const styles = StyleSheet.create({
-  Main: { flex: 1 },
-  Loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  Header: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    paddingHorizontal: 20, 
-    paddingVertical: 15, 
-    borderBottomWidth: 1 
-  },
-  CircularBtn: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  TitleArea: { flex: 1, marginLeft: 10 },
-  Title: { fontSize: 22, fontWeight: '900' },
-  Subtitle: { fontSize: 12, fontWeight: '600' },
-  AddButton: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    paddingHorizontal: 15, 
-    paddingVertical: 8, 
-    borderRadius: 20,
-    gap: 5
-  },
-  AddButtonText: { color: 'white', fontWeight: '800', fontSize: 14 },
-  SearchSection: { flexDirection: 'row', padding: 20, gap: 10 },
-  SearchBar: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, height: 48, borderRadius: 14, borderWidth: 1, gap: 10 },
-  Input: { flex: 1, height: '100%', fontSize: 14, fontWeight: '600' },
-  ConfigBtn: { width: 48, height: 48, borderRadius: 14, borderWidth: 1, justifyContent: 'center', alignItems: 'center' },
-  ListContainer: { paddingHorizontal: 20, paddingBottom: 40 },
-  ProductCard: { 
-    borderRadius: 24, 
-    borderWidth: 1, 
-    marginBottom: 16, 
-    overflow: 'hidden',
-    padding: 12,
-    flexDirection: 'row',
-    gap: 15
-  },
-  ImageWrapper: { position: 'relative' },
-  ProductImg: { width: 90, height: 90, borderRadius: 18 },
-  StatusPill: { 
-    position: 'absolute', 
-    bottom: -5, 
-    alignSelf: 'center',
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    paddingHorizontal: 8, 
-    paddingVertical: 4, 
-    borderRadius: 10,
-    borderWidth: 2,
-    gap: 4
-  },
-  StatusLabel: { fontSize: 9, fontWeight: '900' },
-  ProductContent: { flex: 1, justifyContent: 'space-between' },
-  MetaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  CategoryTag: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
-  DeleteIcon: { padding: 4 },
-  ProductName: { fontSize: 17, fontWeight: '800', marginVertical: 2 },
-  PriceStockRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
-  PriceVal: { fontSize: 15, fontWeight: '900' },
-  CurrencyLabel: { fontSize: 10, fontWeight: '600' },
-  StockBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, gap: 6 },
-  StockNum: { fontSize: 11, fontWeight: '800' },
-  EmptyWrapper: { alignItems: 'center', marginTop: 100, paddingHorizontal: 40 },
-  EmptyTitle: { fontSize: 20, fontWeight: '900', marginTop: 20 },
-  EmptyBody: { textAlign: 'center', marginTop: 10, fontSize: 14, lineHeight: 20, fontWeight: '600' }
-});
 
 export default Inventory;

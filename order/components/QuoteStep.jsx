@@ -1,49 +1,37 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  Dimensions, 
-  ScrollView, 
-  AppState, 
-  RefreshControl, 
-  Alert,
-  ActivityIndicator,
-  TouchableOpacity,
-  SafeAreaView,
-  Platform
-} from 'react-native';
-import { ArrowLeft, ShieldCheck, Wallet, RefreshCw } from 'lucide-react-native';
-import { COLORS } from '../../constants';
-import Button from '../../components/Button';
-import Card from '../../components/Card';
-import apiClient from '../../services/apiClient'; 
-
-const { width } = Dimensions.get('window');
+import { AppState, View } from 'react-native';
+import Toast from 'react-native-toast-message';
+import { CheckCircle2, Plus, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react-native';
+import apiClient from '../../services/apiClient';
+import StepScreen from './StepScreen';
+import PriceSummary from './PriceSummary';
+import { Button, EmptyState, IconButton, Notice, RouteStops, Card, SkeletonList, space } from '../../components/ui';
+import { money } from '../../utils/format';
 
 /**
  * QuoteStep Component
- * Final stage of the booking flow. 
- * [cite: 2026-01-09] All calculations are done in the backend.
+ * Final stage of the booking flow.
+ * All calculations are done in the backend.
  */
-export default function QuoteStep({ 
-  form, 
-  onConfirm, 
-  onEdit, 
-  isInternational, 
-  walletBalance: initialBalance = 0, 
+export default function QuoteStep({
+  form,
+  onConfirm,
+  onEdit,
+  isInternational,
+  walletBalance: initialBalance = 0,
   onTopUp,
-  cartData = null 
+  cartData = null,
+  current = 4,
+  total = 4,
 }) {
+  const [quoteError, setQuoteError] = useState(null);
   const [currentBalance, setCurrentBalance] = useState(Number(initialBalance));
   const [refreshing, setRefreshing] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  
+
   // BACKEND QUOTE STATES
   const [serverQuote, setServerQuote] = useState(null);
   const [loadingQuote, setLoadingQuote] = useState(true);
-
-  const primaryColor = isInternational ? COLORS.international : COLORS.primary;
 
   /**
    * 1. FETCH UNIFIED QUOTE FROM BACKEND
@@ -51,7 +39,7 @@ export default function QuoteStep({
   const fetchQuote = useCallback(async () => {
     try {
       setLoadingQuote(true);
-      
+
       const payload = {
         items: cartData?.items?.map(item => ({
           productId: item.productId,
@@ -59,10 +47,10 @@ export default function QuoteStep({
           qty: item.quantity || 1,
           weight: item.weight || "0"
         })) || [],
-        
-        isInternational: isInternational, 
+
+        isInternational: isInternational,
         origin: form.hub || form.pickup,
-        deliveryAddress: form.receiverAddress || form.destination,
+        deliveryAddress: form.receiverAddress || form.destination || form.dropoff,
         weight: String(form.weight || "0"),
         produceType: form.produce === 'Others' ? form.otherSpecify : (form.produce || ""),
         incoterms: form.incoterm || 'DDP'
@@ -70,9 +58,11 @@ export default function QuoteStep({
 
       const response = await apiClient.post('/orders/quote', payload);
       setServerQuote(response.data);
+      setQuoteError(null);
     } catch (err) {
       console.error("Quote Error:", err);
-      Alert.alert("Connection Error", "Could not reach the pricing engine.");
+      setServerQuote(null);
+      setQuoteError(err.response?.data?.Message || err.response?.data?.message || 'Check your connection and try again.');
     } finally {
       setLoadingQuote(false);
     }
@@ -118,19 +108,12 @@ export default function QuoteStep({
    */
   const handlePayment = async () => {
     if (!serverQuote) {
-      Alert.alert("Pending", "Please wait for the quote to refresh.");
+      Toast.show({ type: 'error', text1: 'One moment', text2: 'We are still working out the price.' });
       return;
     }
 
     if (!hasEnoughFunds) {
-      Alert.alert(
-        "Insufficient Balance",
-        `You need an additional ₦${deficit.toLocaleString()} to complete this order.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Top Up Wallet", onPress: () => onTopUp(grandTotal) }
-        ]
-      );
+      onTopUp(grandTotal);
       return;
     }
 
@@ -138,236 +121,61 @@ export default function QuoteStep({
     try {
       await onConfirm({
         ...serverQuote,
-        isInternational: isInternational 
-      }); 
+        isInternational: isInternational
+      });
     } catch (error) {
       console.error("Payment Error:", error);
-      Alert.alert("Error", "Order processing failed.");
+      Toast.show({ type: 'error', text1: "We couldn't place your order", text2: 'Please try again.' });
     } finally {
       setIsProcessing(false);
     }
   };
 
-  if (loadingQuote) {
-    return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={primaryColor} />
-        <Text style={styles.loaderText}>Backend is calculating total payable...</Text>
-      </View>
-    );
-  }
+  const refresh = () => { syncBalance(); fetchQuote(); };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      {/* HEADER SECTION */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <ArrowLeft size={24} color={COLORS.slate900} />
-        </TouchableOpacity>
-        <View style={styles.progressContainer}>
-           <View style={styles.progressBar}>
-              <View style={[styles.progressFill, { width: '100%', backgroundColor: primaryColor }]} />
-           </View>
-           <Text style={styles.stepCount}>Review & Pay</Text>
-        </View>
-        <TouchableOpacity onPress={() => { syncBalance(); fetchQuote(); }} style={styles.refreshBtn}>
-          <RefreshCw size={20} color={COLORS.slate400} />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView 
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={() => { syncBalance(); fetchQuote(); }} 
-            tintColor={primaryColor} 
+    <StepScreen
+      title="Check and pay"
+      current={current}
+      total={total}
+      label="Payment"
+      onBack={onEdit}
+      right={<IconButton icon={RefreshCw} label="Refresh quote" variant="secondary" size={44} onPress={refresh} />}
+      refreshing={refreshing && !loadingQuote}
+      onRefresh={refresh}
+      footer={serverQuote ? (
+        <Button
+          title={hasEnoughFunds ? `Pay ${money(grandTotal)}` : `Add ${money(deficit)} to your wallet`}
+          icon={hasEnoughFunds ? CheckCircle2 : Plus}
+          variant={hasEnoughFunds ? 'primary' : 'accent'}
+          loading={isProcessing}
+          onPress={hasEnoughFunds ? handlePayment : () => onTopUp(deficit)}
+        />
+      ) : null}
+    >
+      {loadingQuote ? (
+        <SkeletonList count={2} height={180} />
+      ) : quoteError ? (
+        <EmptyState icon={WifiOff} title="We could not price this trip" body={quoteError} action="Try again" onAction={refresh} />
+      ) : (
+        <View style={{ gap: space.md }}>
+          <Card>
+            <RouteStops from={form.hub || form.pickup} to={form.receiverAddress || form.destination || form.dropoff} />
+          </Card>
+          <PriceSummary
+            lines={[
+              serverQuote?.itemSubtotal > 0 && ['Market items', money(serverQuote.itemSubtotal)],
+              [isInternational ? 'Freight' : 'Delivery', money(serverQuote?.shippingCost)],
+              isInternational && ['Customs and clearing', money(serverQuote?.customsCost)],
+              isInternational && ['Incoterm', form.incoterm || 'DDP'],
+              ['Weight', `${serverQuote?.totalWeight || form.weight || 0} kg`],
+            ]}
+            total={grandTotal}
+            balance={currentBalance}
           />
-        }
-      >
-        <Text style={styles.title}>
-          {cartData ? "Final Checkout" : "Confirm Quote"}
-        </Text>
-        
-        <Card style={[styles.quoteCard, cartData && styles.shopCard]}>
-          <View style={styles.breakdownContainer}>
-            <View style={styles.breakdownHeader}>
-               <Text style={styles.sectionLabel}>BILLING BREAKDOWN</Text>
-               <ShieldCheck size={16} color={COLORS.primary} />
-            </View>
-             
-            {/* Marketplace Items */}
-            {serverQuote?.itemSubtotal > 0 && (
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Marketplace Items</Text>
-                <Text style={styles.breakdownValue}>₦{serverQuote?.itemSubtotal?.toLocaleString()}</Text>
-              </View>
-            )}
-
-            {/* Logistics Service */}
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>
-                {isInternational ? 'Global Freight Service' : 'Local Delivery Fee'}
-              </Text>
-              <Text style={styles.breakdownValue}>₦{serverQuote?.shippingCost?.toLocaleString()}</Text>
-            </View>
-
-            {/* International Extras */}
-            {isInternational && (
-              <>
-                <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownLabel}>Customs & Clearing</Text>
-                  <Text style={styles.breakdownValue}>₦{serverQuote?.customsCost?.toLocaleString() || '0'}</Text>
-                </View>
-                <View style={styles.breakdownRow}>
-                  <Text style={styles.breakdownLabel}>Incoterms applied</Text>
-                  <Text style={styles.breakdownValue}>{form.incoterm || 'DDP'}</Text>
-                </View>
-              </>
-            )}
-
-            <View style={styles.breakdownRow}>
-              <Text style={styles.breakdownLabel}>Verified Weight</Text>
-              <Text style={styles.breakdownValue}>{serverQuote?.totalWeight || form.weight || 0} kg</Text>
-            </View>
-
-            <View style={styles.divider} />
-          </View>
-
-          <View style={styles.priceRow}>
-            <Text style={styles.totalLabel}>TOTAL AMOUNT DUE</Text>
-            <Text style={[styles.price, { color: primaryColor }]}>
-              ₦{grandTotal.toLocaleString()}
-            </Text>
-          </View>
-          
-          <Text style={styles.advice}>
-            Escrow protection is active. Funds are held securely until delivery is confirmed.
-          </Text>
-
-          {/* WALLET STATUS */}
-          <View style={styles.balanceInfo}>
-            <View style={styles.balanceHeader}>
-              <View style={styles.walletRow}>
-                <Wallet size={14} color={COLORS.slate400} style={{marginRight: 6}} />
-                <Text style={styles.balanceLabel}>YOUR WALLET BALANCE</Text>
-              </View>
-              {refreshing && <ActivityIndicator size="small" color={primaryColor} />}
-            </View>
-            <Text style={[styles.balanceValue, !hasEnoughFunds && styles.insufficientText]}>
-              ₦{currentBalance.toLocaleString()}
-            </Text>
-            
-            {!hasEnoughFunds && (
-              <View style={styles.warningBox}>
-                <Text style={styles.warningText}>
-                  ⚠️ Top up ₦{deficit.toLocaleString()} to proceed.
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* ACTIONS */}
-          <View style={styles.buttonGroup}>
-            <Button 
-              title={hasEnoughFunds ? "Confirm & Pay" : "Top Up Wallet"} 
-              onPress={handlePayment} 
-              loading={isProcessing}
-              style={[styles.confirmBtn, { backgroundColor: hasEnoughFunds ? primaryColor : '#64748b' }]} 
-            />
-            
-            <Button 
-              title="Change Order Details" 
-              variant="outline" 
-              onPress={onEdit} 
-              disabled={isProcessing}
-              style={styles.editBtn} 
-            />
-          </View>
-        </Card>
-
-        <Text style={styles.secureNote}>
-          🔒 Calculations verified by RieRa Secure Engine
-        </Text>
-      </ScrollView>
-    </SafeAreaView>
+          <Notice tone="success" icon={ShieldCheck}>We hold your money safely until the delivery is confirmed.</Notice>
+        </View>
+      )}
+    </StepScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#ffffff' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 20 : 10,
-    paddingBottom: 10
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#f8fafc',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#f1f5f9'
-  },
-  refreshBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  progressContainer: { flex: 1, alignItems: 'center', paddingHorizontal: 20 },
-  progressBar: {
-    width: '100%',
-    height: 4,
-    backgroundColor: '#f1f5f9',
-    borderRadius: 2,
-    marginBottom: 4
-  },
-  progressFill: { height: '100%', borderRadius: 2 },
-  stepCount: { fontSize: 10, fontWeight: '800', color: '#94a3b8', letterSpacing: 0.5 },
-  
-  container: { width: width, flex: 1, backgroundColor: '#f8fafc' },
-  centered: { justifyContent: 'center', alignItems: 'center' },
-  loaderText: { marginTop: 15, color: '#64748b', fontWeight: '600' },
-  title: { fontSize: 26, fontWeight: '900', color: '#0f172a', marginBottom: 20, paddingHorizontal: 5 },
-  scrollContent: { paddingHorizontal: 25, paddingBottom: 60 },
-  
-  quoteCard: { 
-    padding: 25, 
-    borderWidth: 1, 
-    backgroundColor: '#ffffff', 
-    borderColor: '#e2e8f0', 
-    borderRadius: 24, 
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3 
-  },
-  shopCard: { borderColor: COLORS.primary + '30' },
-  breakdownHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  sectionLabel: { fontSize: 10, fontWeight: '900', color: '#94a3b8', letterSpacing: 1 },
-  breakdownRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
-  breakdownLabel: { fontSize: 14, color: '#64748b', fontWeight: '600' },
-  breakdownValue: { fontSize: 14, color: '#1e293b', fontWeight: '700' },
-  divider: { height: 1, backgroundColor: '#f1f5f9', marginVertical: 15 },
-  priceRow: { marginBottom: 15 },
-  totalLabel: { fontSize: 11, fontWeight: '900', color: '#475569', letterSpacing: 1, marginBottom: 4 },
-  price: { fontSize: 36, fontWeight: '900' },
-  advice: { fontSize: 13, color: '#64748b', marginBottom: 25, fontStyle: 'italic', lineHeight: 18 },
-  
-  balanceInfo: { padding: 18, borderRadius: 20, marginBottom: 25, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
-  walletRow: { flexDirection: 'row', alignItems: 'center' },
-  balanceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  balanceLabel: { fontSize: 10, fontWeight: '900', color: '#64748b' },
-  balanceValue: { fontSize: 24, fontWeight: '900', color: '#0f172a' },
-  insufficientText: { color: '#ef4444' },
-  warningBox: { marginTop: 10, padding: 10, backgroundColor: '#fef2f2', borderRadius: 10 },
-  warningText: { fontSize: 12, color: '#b91c1c', fontWeight: '700' },
-  
-  buttonGroup: { gap: 12 },
-  confirmBtn: { paddingVertical: 18, borderRadius: 18 },
-  editBtn: { borderWidth: 0, marginTop: 5 },
-  secureNote: { textAlign: 'center', color: '#94a3b8', fontSize: 11, fontWeight: '600', marginTop: 25 }
-});

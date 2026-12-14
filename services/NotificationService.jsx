@@ -1,3 +1,4 @@
+import { API_URL } from '@env';
 // import messaging from '@react-native-firebase/messaging';
 // import * as Notifications from 'expo-notifications';
 // import axios from 'axios';
@@ -80,12 +81,13 @@ import * as ExpoNotifications from 'expo-notifications'; // Renamed to avoid con
 import axios from 'axios';
 import { Platform, PermissionsAndroid } from 'react-native';
 
-const BASE_URL = 'https://injured-mealiest-lucius.ngrok-free.dev';
+const BASE_URL = API_URL;
 
 // Configure how notifications should behave when the app is FOREGROUNDED
 ExpoNotifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
   }),

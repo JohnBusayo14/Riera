@@ -1,389 +1,162 @@
-
-import React, { useState, useEffect } from 'react';
-import { 
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, 
-  TextInput, Alert, SafeAreaView, Platform, Image, StatusBar,
-  KeyboardAvoidingView, ActivityIndicator
-} from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
-import { MotiView } from 'moti'; 
-import { 
-  ArrowLeft, IdCard, User, 
-  CheckCircle, ShieldCheck, X, Camera,
-  Info, Clock, CheckCircle2, AlertCircle
-} from 'lucide-react-native';
-import { COLORS } from '../constants';
-import Button from '../components/Button';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { BadgeCheck, Clock, IdCard, Lock, ShieldCheck, User, XCircle } from 'lucide-react-native';
 import apiClient from '../services/apiClient';
-import { useTheme } from '../context/ThemeContext';
+import UploadTile from '../components/UploadTile';
+import { pickImage, toUpload } from '../utils/pickImage';
+import { Button, Chip, EmptyState, Field, Notice, Screen, Section, SkeletonList, space } from '../components/ui';
 
-const FOREST_GREEN = '#059669';
+// `id` is stored and shown to the admin who checks the documents.
+const ID_TYPES = [
+  { id: 'NIN', label: 'NIN', number: 'National Identification Number (NIN)', placeholder: '11 digits', numeric: true, maxLength: 11 },
+  { id: 'Passport', label: 'Passport', number: 'Passport number', placeholder: 'As shown on the photo page', maxLength: 12 },
+  { id: 'Driving License', label: "Driver's licence", number: 'Licence number', placeholder: 'As shown on the card', maxLength: 16 },
+];
 
 export default function SellerVerificationScreen({ navigation }) {
-  const { isDark } = useTheme();
   const [loading, setLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [verificationStatus, setVerificationStatus] = useState('None'); // None, Pending, Approved, Rejected
-  const [profileImage, setProfileImage] = useState(null);
-  const [idFrontImage, setIdFrontImage] = useState(null);
-  const [idBackImage, setIdBackImage] = useState(null);
-  const [focusedInput, setFocusedInput] = useState(false);
-  
-  const [formData, setFormData] = useState({
-    idNumber: '', 
-    idType: 'Identity Document',
-  });
+  const [verificationStatus, setVerificationStatus] = useState('None');
+  const [adminNote, setAdminNote] = useState('');
 
-  const UI = {
-    Background: isDark ? '#0F172A' : '#F8FAFC',
-    Surface: isDark ? '#1E293B' : '#FFFFFF',
-    TextPrimary: isDark ? '#F8FAFC' : '#0F172A',
-    TextSecondary: isDark ? '#94A3B8' : '#64748B',
-    Border: isDark ? '#334155' : '#E2E8F0',
-    Accent: FOREST_GREEN,
-    InputBg: isDark ? '#161E2E' : '#FFFFFF',
+  const [idType, setIdType] = useState('NIN');
+  const [idNumber, setIdNumber] = useState('');
+  const [photos, setPhotos] = useState({ profile: null, front: null, back: null });
+  const [errors, setErrors] = useState({});
+  const [problem, setProblem] = useState('');
+
+  const isPassport = idType === 'Passport';
+  const isNin = idType === 'NIN';
+  const document = ID_TYPES.find((t) => t.id === idType);
+  const documentName = isNin ? 'NIN slip or ID card' : document.label;
+
+  const chooseType = (id) => {
+    setIdType(id);
+    setIdNumber('');
+    setErrors({});
   };
 
-  // Fetch verification status on mount
-  useEffect(() => {
-    const fetchStatus = async () => {
-      try {
-        setStatusLoading(true);
-        const response = await apiClient.get('/auth/seller-verification/status');
-        setVerificationStatus(response.data.status || 'None');
-      } catch (err) {
-        console.error("Status fetch error:", err);
-        setVerificationStatus('None');
-      } finally {
-        setStatusLoading(false);
-      }
-    };
-
-    fetchStatus();
+  const fetchStatus = useCallback(async () => {
+    try {
+      const response = await apiClient.get('/auth/seller-verification/status');
+      setVerificationStatus(response.data.status || 'None');
+      setAdminNote(response.data.adminNote || '');
+    } catch (err) {
+      console.error('Status fetch error:', err);
+      setVerificationStatus('None');
+    } finally {
+      setStatusLoading(false);
+    }
   }, []);
 
-  const pickImage = async (type) => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Denied', 'Gallery access is required.');
-      return;
-    }
+  useEffect(() => { fetchStatus(); }, [fetchStatus]);
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: type === 'profile' ? [1, 1] : [4, 3],
-      quality: 0.5,
-    });
-
-    if (!result.canceled) {
-      const uri = result.assets[0].uri;
-      if (type === 'profile') setProfileImage(uri);
-      else if (type === 'front') setIdFrontImage(uri);
-      else if (type === 'back') setIdBackImage(uri);
-    }
+  const addPhoto = async (key) => {
+    const uri = await pickImage({ square: key === 'profile', quality: 0.5 });
+    if (!uri) return;
+    setPhotos((p) => ({ ...p, [key]: uri }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
   const handleSubmit = async () => {
-    const needsBackImage = formData.idType !== 'Passport';
-    if (!formData.idNumber || !profileImage || !idFrontImage || (needsBackImage && !idBackImage)) {
-      Alert.alert("Incomplete", "Please provide your ID number and all required photos.");
-      return;
-    }
+    const found = {};
+    if (isNin && idNumber.length !== 11) found.idNumber = 'Enter all 11 digits of your NIN.';
+    else if (!idNumber.trim()) found.idNumber = `Enter your ${isPassport ? 'passport' : 'licence'} number.`;
+    if (!photos.profile) found.profile = 'Add a photo of your face.';
+    if (!photos.front) found.front = `Add the ${isPassport ? 'photo page' : 'front'}.`;
+    if (!isPassport && !isNin && !photos.back) found.back = 'Add the back.';
+    setErrors(found);
+    setProblem('');
+    if (Object.keys(found).length) return;
 
     setLoading(true);
     try {
       const data = new FormData();
+      data.append('IdType', idType);
+      data.append('IdNumber', idNumber.trim());
+      data.append('ProfileImage', toUpload(photos.profile));
+      data.append('IdFrontImage', toUpload(photos.front));
+      if (!isPassport && photos.back) data.append('IdBackImage', toUpload(photos.back));
 
-      data.append('IdType', formData.idType);
-      data.append('NinNumber', formData.idNumber);
-
-      const appendFile = (key, uri) => {
-        const filename = uri.split('/').pop();
-        const match = /\.(\w+)$/.exec(filename);
-        const type = match ? `image/${match[1]}` : `image/jpeg`;
-        
-        data.append(key, {
-          uri: Platform.OS === 'android' ? uri : uri.replace('file://', ''),
-          name: filename || 'upload.jpg',
-          type: type,
-        });
-      };
-
-      appendFile('ProfileImage', profileImage); 
-      appendFile('IdFrontImage', idFrontImage);
-      
-      if (needsBackImage && idBackImage) {
-        appendFile('IdBackImage', idBackImage);
-      }
-
-      const response = await apiClient.post('/auth/seller-verification/submit', data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-
-      Alert.alert("Success", "Verification submitted successfully.");
+      await apiClient.post('/auth/seller-verification/submit', data, { headers: { 'Content-Type': 'multipart/form-data' } });
       setVerificationStatus('Pending');
-      navigation.goBack();
     } catch (error) {
-      console.error("Verification Error:", error.response?.data);
-      const serverErrors = error.response?.data?.errors;
-      const errorMsg = serverErrors 
-        ? Object.values(serverErrors).flat().join('\n')
-        : "Submission failed. Please try again.";
-      
-      Alert.alert("Validation Error", errorMsg);
+      console.error('Verification Error:', error.response?.data);
+      const body = error.response?.data;
+      setProblem(body?.errors
+        ? Object.values(body.errors).flat().join('\n')
+        : body?.Message || body?.message || "We couldn't send your documents. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const canSubmit = verificationStatus === 'None' || verificationStatus === 'Rejected';
+  if (statusLoading) return <Screen title="Verify your account"><SkeletonList count={4} height={90} /></Screen>;
 
-  const UploadBox = ({ label, icon: IconComponent, description, imageUri, onClear, onPress, index }) => (
-    <MotiView
-      from={{ opacity: 0, translateY: 20 }}
-      animate={{ opacity: 1, translateY: 0 }}
-      transition={{ delay: 400 + (index * 100) }}
-    >
-      <TouchableOpacity 
-        activeOpacity={canSubmit ? 0.8 : 1}
-        style={[
-          styles.uploadBox, 
-          { backgroundColor: UI.Surface, borderColor: imageUri ? UI.Accent : UI.Border },
-          imageUri && { shadowColor: UI.Accent, elevation: 3 },
-          !canSubmit && { opacity: 0.6 }
-        ]} 
-        onPress={canSubmit ? onPress : null}
-        disabled={!canSubmit}
-      >
-        {imageUri ? (
-          <View style={styles.imagePreviewContainer}>
-            <Image source={{ uri: imageUri }} style={styles.previewImage} />
-            <View style={styles.overlayGradient} />
-            {canSubmit && (
-              <TouchableOpacity style={styles.clearImgBtn} onPress={onClear}>
-                <X color="white" size={16} />
-              </TouchableOpacity>
-            )}
-            <View style={[styles.verifiedBadge, { backgroundColor: UI.Accent }]}>
-              <CheckCircle size={14} color="white" />
-              <Text style={styles.verifiedText}>Ready</Text>
-            </View>
-          </View>
-        ) : (
-          <View style={styles.uploadPlaceholder}>
-            <View style={[styles.iconCircle, { backgroundColor: isDark ? '#064e3b40' : '#ecfdf5' }]}>
-              <IconComponent color={UI.Accent} size={24} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.uploadLabel, { color: UI.TextPrimary }]}>{label}</Text>
-              <Text style={[styles.uploadDesc, { color: UI.TextSecondary }]}>{description}</Text>
-            </View>
-            <View style={[styles.cameraCircle, { backgroundColor: UI.Background, borderColor: UI.Border }]}>
-              <Camera color={UI.TextSecondary} size={16} />
-            </View>
-          </View>
-        )}
-      </TouchableOpacity>
-    </MotiView>
-  );
-
-  if (statusLoading) {
+  if (verificationStatus === 'Pending' || verificationStatus === 'Approved') {
+    const approved = verificationStatus === 'Approved';
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: UI.Background }]}>
-        <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={UI.Accent} />
-          <Text style={[styles.loadingText, { color: UI.TextPrimary }]}>Checking verification status...</Text>
-        </View>
-      </SafeAreaView>
+      <Screen title="Verify your account" contentStyle={{ justifyContent: 'center' }}>
+        <EmptyState
+          icon={approved ? BadgeCheck : Clock}
+          title={approved ? "You're verified" : 'We are checking your documents'}
+          body={approved ? 'Buyers see that your farm has been checked.' : 'We will send you a notification when it is done. You do not need to do anything else.'}
+          action={approved ? 'Done' : 'Back to your farm'}
+          onAction={() => navigation.goBack()}
+        />
+      </Screen>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: UI.Background }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      
-      <View style={[styles.headerNav, { borderBottomColor: UI.Border, backgroundColor: UI.Surface }]}>
-        <TouchableOpacity style={[styles.backBtn, { backgroundColor: UI.Background }]} onPress={() => navigation.goBack()}>
-          <ArrowLeft color={UI.TextPrimary} size={22} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: UI.TextPrimary }]}>Verification</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <Screen
+      title="Verify your account"
+      footer={(
+        <>
+          {problem ? <Notice tone="danger" style={{ marginBottom: space.md, padding: space.md }}>{problem}</Notice> : null}
+          <Button title={verificationStatus === 'Rejected' ? 'Send again' : 'Send for checking'} loading={loading} onPress={handleSubmit} />
+        </>
+      )}
+    >
+      {verificationStatus === 'Rejected' ? (
+        <Notice tone="danger" icon={XCircle} title="We couldn't approve your last documents">
+          {adminNote || 'Make sure the photos are clear and the details match your ID, then send them again.'}
+        </Notice>
+      ) : (
+        <Notice tone="success" icon={ShieldCheck} title="Why we ask">
+          Buyers pay before they see the goods, so we check who every seller is.
+        </Notice>
+      )}
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : null} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          
-          <MotiView from={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'timing' }} style={styles.introSection}>
-            <View style={[styles.mainIconCircle, { backgroundColor: UI.Accent, shadowColor: UI.Accent }]}>
-                <ShieldCheck size={40} color="white" />
-            </View>
-            <Text style={[styles.title, { color: UI.TextPrimary }]}>Trust & Safety</Text>
-            <Text style={[styles.subtitle, { color: UI.TextSecondary }]}>
-              As a South African seller, we need to verify your identity to enable your ZAR wallet features.
-            </Text>
-          </MotiView>
+      <Section title="Your document">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.lg }}>
+          {ID_TYPES.map((t) => <Chip key={t.id} label={t.label} selected={idType === t.id} onPress={() => chooseType(t.id)} />)}
+        </View>
+        <Field
+          label={document.number}
+          icon={IdCard}
+          placeholder={document.placeholder}
+          keyboardType={document.numeric ? 'number-pad' : 'default'}
+          autoCapitalize="characters"
+          maxLength={document.maxLength}
+          value={idNumber}
+          error={errors.idNumber}
+          onChangeText={(v) => { setIdNumber(document.numeric ? v.replace(/\D/g, '') : v); setErrors((e) => ({ ...e, idNumber: undefined })); }}
+          style={{ marginBottom: 0 }}
+        />
+      </Section>
 
-          {/* Status Banner */}
-          {verificationStatus !== 'None' && verificationStatus !== 'Rejected' && (
-            <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }} style={styles.statusBanner}>
-              {verificationStatus === 'Pending' && (
-                <>
-                  <Clock size={28} color="#f59e0b" />
-                  <Text style={[styles.statusTitle, { color: '#f59e0b' }]}>Verification Pending</Text>
-                  <Text style={styles.statusDesc}>Your submission is under review. We'll notify you soon.</Text>
-                </>
-              )}
-              {verificationStatus === 'Approved' && (
-                <>
-                  <CheckCircle2 size={28} color={UI.Accent} />
-                  <Text style={[styles.statusTitle, { color: UI.Accent }]}>Verified Seller</Text>
-                  <Text style={styles.statusDesc}>Your account is fully verified. Enjoy full features!</Text>
-                </>
-              )}
-            </MotiView>
-          )}
+      <Section title="Photos">
+        <View style={{ gap: space.md }}>
+          <UploadTile label="Your face" hint="Good light, no hat or sunglasses" icon={User} uri={photos.profile} error={errors.profile} onPress={() => addPhoto('profile')} onClear={() => setPhotos((p) => ({ ...p, profile: null }))} />
+          <UploadTile label={isPassport ? 'Passport photo page' : `${documentName}, front`} hint="All four corners showing" icon={IdCard} uri={photos.front} error={errors.front} onPress={() => addPhoto('front')} onClear={() => setPhotos((p) => ({ ...p, front: null }))} />
+          {!isPassport ? (
+            <UploadTile label={`${documentName}, back`} hint={isNin ? 'Only if you have the card. A slip has no back.' : 'All four corners showing'} icon={IdCard} uri={photos.back} error={errors.back} onPress={() => addPhoto('back')} onClear={() => setPhotos((p) => ({ ...p, back: null }))} />
+          ) : null}
+        </View>
+      </Section>
 
-          {verificationStatus === 'Rejected' && (
-            <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }} style={[styles.statusBanner, { backgroundColor: isDark ? '#7f1d1d30' : '#fee2e2' }]}>
-              <AlertCircle size={28} color="#ef4444" />
-              <Text style={[styles.statusTitle, { color: '#ef4444' }]}>Verification Rejected</Text>
-              <Text style={styles.statusDesc}>Your previous submission was rejected. Please resubmit with correct documents.</Text>
-            </MotiView>
-          )}
-
-          {/* Form only if canSubmit */}
-          {canSubmit ? (
-            <>
-              <MotiView from={{ opacity: 0, translateX: -20 }} animate={{ opacity: 1, translateX: 0 }} transition={{ delay: 200 }}>
-                <View style={styles.section}>
-                  <Text style={[styles.inputLabel, { color: UI.TextSecondary }]}>ID Number</Text>
-                  <View style={[
-                    styles.inputWrapper, 
-                    { backgroundColor: UI.InputBg, borderColor: focusedInput ? UI.Accent : UI.Border }
-                  ]}>
-                    <IdCard size={20} color={focusedInput ? UI.Accent : UI.TextSecondary} style={{ marginRight: 12 }} />
-                    <TextInput 
-                      style={[styles.input, { color: UI.TextPrimary }]}
-                      placeholder="Enter 13-digit ID number"
-                      placeholderTextColor={UI.TextSecondary}
-                      keyboardType="number-pad"
-                      maxLength={13}
-                      onFocus={() => setFocusedInput(true)}
-                      onBlur={() => setFocusedInput(false)}
-                      value={formData.idNumber}
-                      onChangeText={(txt) => setFormData({...formData, idNumber: txt})}
-                    />
-                  </View>
-                </View>
-              </MotiView>
-
-              <Text style={[styles.sectionTitle, { color: UI.TextPrimary }]}>Document Type</Text>
-              <View style={styles.idTypeRow}>
-                {['Identity Document', 'Passport', 'Driving License'].map((type) => (
-                  <TouchableOpacity 
-                    key={type}
-                    onPress={() => setFormData({...formData, idType: type})}
-                    style={[
-                      styles.typeBtn, 
-                      { backgroundColor: UI.Surface, borderColor: UI.Border },
-                      formData.idType === type && { borderColor: UI.Accent, backgroundColor: isDark ? '#065f4630' : '#f0fdfa' }
-                    ]}
-                  >
-                    <Text style={[
-                      styles.typeText, 
-                      { color: UI.TextSecondary },
-                      formData.idType === type && { color: UI.Accent, fontWeight: '900' }
-                    ]}>{type}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={[styles.sectionTitle, { color: UI.TextPrimary }]}>Required Photos</Text>
-              
-              <UploadBox index={0} label="Selfie" icon={User} description="Clear face photo" imageUri={profileImage} onPress={() => pickImage('profile')} onClear={() => setProfileImage(null)} />
-              <UploadBox index={1} label={`${formData.idType} Front`} icon={IdCard} description="Document front side" imageUri={idFrontImage} onPress={() => pickImage('front')} onClear={() => setIdFrontImage(null)} />
-              {formData.idType !== 'Passport' && (
-                <UploadBox index={2} label={`${formData.idType} Back`} icon={IdCard} description="Document back side" imageUri={idBackImage} onPress={() => pickImage('back')} onClear={() => setIdBackImage(null)} />
-              )}
-
-              <MotiView from={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 800 }} style={[styles.infoBox, { backgroundColor: isDark ? '#0c4a6e30' : '#f0f9ff' }]}>
-                <Info size={18} color={isDark ? '#38bdf8' : '#0369a1'} />
-                <Text style={[styles.infoText, { color: isDark ? '#bae6fd' : '#0369a1' }]}>
-                  Your data is encrypted and used only for verification purposes.
-                </Text>
-              </MotiView>
-
-              <Button 
-                title={verificationStatus === 'Rejected' ? "Resubmit Verification" : "Submit Verification"} 
-                onPress={handleSubmit} 
-                loading={loading} 
-                style={[styles.submitBtn, { backgroundColor: UI.Accent, shadowColor: UI.Accent }]} 
-              />
-            </>
-          ) : (
-            <View style={styles.disabledFormMessage}>
-              <Text style={[styles.disabledText, { color: UI.TextSecondary }]}>
-                {verificationStatus === 'Pending' 
-                  ? "Your verification is currently under review. You cannot submit a new request until it's processed." 
-                  : "Your account is already verified."}
-              </Text>
-            </View>
-          )}
-
-          <View style={{ height: 40 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      <Notice icon={Lock} tone="neutral" style={{ marginTop: space.lg }}>We use these to check who you are. Buyers may see your photo on your farm page, but not your ID.</Notice>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 20, fontSize: 16, fontWeight: '600' },
-  headerNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    height: 60,
-    borderBottomWidth: 1,
-  },
-  backBtn: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', borderRadius: 12 },
-  headerTitle: { fontSize: 17, fontWeight: '800', letterSpacing: -0.5 },
-  scroll: { padding: 24 },
-  introSection: { alignItems: 'center', marginBottom: 30 },
-  mainIconCircle: { width: 80, height: 80, borderRadius: 30, justifyContent: 'center', alignItems: 'center', marginBottom: 16, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, shadowRadius: 15, elevation: 8 },
-  title: { fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
-  subtitle: { fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 22, paddingHorizontal: 10 },
-  statusBanner: { alignItems: 'center', padding: 24, borderRadius: 24, marginBottom: 30, backgroundColor: '#fffbeb' },
-  statusTitle: { fontSize: 20, fontWeight: '900', marginTop: 12 },
-  statusDesc: { fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 20 },
-  disabledFormMessage: { alignItems: 'center', padding: 40 },
-  disabledText: { fontSize: 16, textAlign: 'center', lineHeight: 24 },
-  section: { marginBottom: 25 },
-  inputLabel: { fontSize: 12, fontWeight: '800', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 },
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 16, height: 60 },
-  input: { flex: 1, fontSize: 16, fontWeight: '600' },
-  sectionTitle: { fontSize: 16, fontWeight: '900', marginBottom: 16, letterSpacing: -0.3 },
-  idTypeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 25 },
-  typeBtn: { flex: 1, minWidth: '45%', paddingVertical: 14, borderRadius: 14, borderWidth: 1.5, alignItems: 'center' },
-  typeText: { fontSize: 13, fontWeight: '700' },
-  uploadBox: { borderRadius: 20, marginBottom: 16, borderWidth: 1.5, overflow: 'hidden' },
-  uploadPlaceholder: { flexDirection: 'row', alignItems: 'center', padding: 18 },
-  imagePreviewContainer: { width: '100%', height: 180, position: 'relative' },
-  previewImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  overlayGradient: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.1)' },
-  clearImgBtn: { position: 'absolute', top: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.5)', width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  verifiedBadge: { position: 'absolute', bottom: 12, left: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12 },
-  verifiedText: { color: 'white', fontSize: 11, fontWeight: '900', marginLeft: 4 },
-  iconCircle: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginRight: 16 },
-  cameraCircle: { width: 32, height: 32, borderRadius: 12, justifyContent: 'center', alignItems: 'center', borderWidth: 1 },
-  uploadLabel: { fontSize: 15, fontWeight: '800' },
-  uploadDesc: { fontSize: 12, marginTop: 2 },
-  infoBox: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: 16, marginTop: 10, marginBottom: 20, alignItems: 'center' },
-  infoText: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  submitBtn: { height: 60, borderRadius: 18, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 5 }
-});

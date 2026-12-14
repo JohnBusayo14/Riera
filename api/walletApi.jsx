@@ -3,7 +3,7 @@ import apiClient from '../services/apiClient';
 /**
  * Wallet API Service
  * Handles all financial transactions and balance checks.
- * Note: All currency calculations are performed on the backend [cite: 2026-01-09].
+ * Note: All currency calculations are performed on the backend.
  */
 const walletApi = {
   
@@ -45,7 +45,7 @@ const walletApi = {
    * @param {object} payload - { Amount, Method: 'OZOW' }
    */
   initializeOzowPayment: async (payload) => {
-    // Uses PascalCase to match FundWalletRequest DTO [cite: 2026-01-23]
+    // Uses PascalCase to match FundWalletRequest DTO
     const response = await apiClient.post('/wallet/ozow/initialize', payload);
     return response.data;
   },

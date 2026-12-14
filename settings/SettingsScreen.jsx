@@ -1,192 +1,78 @@
 import React, { useState } from 'react';
-import { 
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, 
-  SafeAreaView, Alert, Platform, ActivityIndicator 
-} from 'react-native';
+import { View } from 'react-native';
+import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
-import { ArrowLeft, User, Bell, Sun, HelpCircle, Info, LogOut, ChevronRight } from 'lucide-react-native';
-import apiClient from '../services/apiClient'; 
+import { Bell, ChevronRight, FileText, Headphones, LogOut, Moon, Sun, UserCog } from 'lucide-react-native';
 import { useAuth } from '../auth/AuthContext';
-import { useTheme } from '../context/ThemeContext'; // Import Theme Hook
+import { useTheme } from '../context/ThemeContext';
+import { pick } from '../utils/format';
+import ProfessionalModal from '../components/ProfessionalModal';
+import { Avatar, BRAND, Button, Card, Row, RowGroup, Screen, Section, Text, space } from '../components/ui';
 
-export default function SettingsScreen({ onBack }) {
+export default function SettingsScreen({ route }) {
   const navigation = useNavigation();
-  const { isDark } = useTheme();
-  const { logout: GlobalLogout, currentUser: CurrentUser } = useAuth();
-  const [IsLoading, setIsLoading] = useState(false);
+  const { ui, isDark } = useTheme();
+  const { logout, currentUser } = useAuth();
+  const [confirming, setConfirming] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
-  // --- PREMIUM NAVY THEME ---
-  const theme = {
-    bg: isDark ? '#0F172A' : '#F8FAFC',
-    card: isDark ? '#1E293B' : '#FFFFFF',
-    text: isDark ? '#FFFFFF' : '#0F172A', // Crisp white text in dark mode
-    subtext: isDark ? '#94A3B8' : '#64748B',
-    border: isDark ? '#334155' : '#E2E8F0',
-    iconBg: isDark ? '#334155' : '#F1F5F9',
-    accent: '#106324', 
+  // Shown both as the Account tab and as a page in the drawer.
+  const isTab = route?.name === 'SettingsTab';
+  const isDriver = (pick(currentUser, 'role') || '').toUpperCase() === 'DRIVER';
+  const name = pick(currentUser, 'name') || 'Your account';
+
+  const signOut = async () => {
+    setLeaving(true);
+    await logout(); // Also marks a driver as offline.
   };
-
-  const HandleBack = () => {
-    if (navigation.canGoBack()) {
-      navigation.goBack();
-    } else if (onBack) {
-      onBack();
-    } else {
-      navigation.navigate('Dashboard');
-    }
-  };
-
-const HandleLogoutPress = () => {
-  Alert.alert(
-    "Log Out",
-    "Are you sure you want to log out of RieRa? You will be marked as Offline.",
-    [
-      { text: "Cancel", style: "cancel" },
-      { 
-        text: "Log Out", 
-        style: "destructive", 
-        onPress: async () => {
-          try {
-            setIsLoading(true);
-            
-            // ✅ 1. Use the specific cleanup endpoint to update the Users table
-            // This sets IsOnline = false and IsAvailable = false in the DB
-            await apiClient.post('/driver/logout-cleanup');
-            
-          } catch (error) {
-            // Log the error but don't block the UI logout
-            console.error("Backend status cleanup failed:", error);
-          } finally {
-            setIsLoading(false);
-            
-            // ✅ 2. Clear local tokens and reset navigation
-            // This should be the function from App.js that clears AsyncStorage
-            GlobalLogout(); 
-          }
-        } 
-      }
-    ]
-  );
-};
-
-  // Fancy Internal Row Component
-  const RenderSettingItem = ({ icon: Icon, label, subLabel, onPress, isLast }) => (
-    <TouchableOpacity 
-      activeOpacity={0.7} 
-      onPress={onPress}
-      style={[styles.itemRow, !isLast && { borderBottomColor: theme.border, borderBottomWidth: 1 }]}
-    >
-      <View style={[styles.iconCircle, { backgroundColor: theme.iconBg }]}>
-        <Icon color={theme.accent} size={20} />
-      </View>
-      <View style={styles.itemTextContainer}>
-        <Text style={[styles.itemLabel, { color: theme.text }]}>{label}</Text>
-        {subLabel && <Text style={[styles.itemSubLabel, { color: theme.subtext }]}>{subLabel}</Text>}
-      </View>
-      <ChevronRight size={18} color={theme.subtext} />
-    </TouchableOpacity>
-  );
 
   return (
-    <View style={[styles.Container, { backgroundColor: theme.bg }]}>
-      <SafeAreaView style={[styles.HeaderWrapper, { backgroundColor: theme.card, borderBottomColor: theme.border }]}>
-        <View style={styles.CompactHeader}>
-          <TouchableOpacity style={[styles.BackButton, { backgroundColor: theme.iconBg }]} onPress={HandleBack}>
-            <ArrowLeft size={22} color={theme.text} strokeWidth={2.5} />
-          </TouchableOpacity>
-          <Text style={[styles.HeaderTitle, { color: theme.text }]}>Settings</Text>
-          <View style={{ width: 40 }} /> 
+    <Screen title={isTab ? 'Account' : 'Settings'} root={isTab}>
+      <Card
+        tone="field"
+        onPress={() => navigation.navigate('AccountSettings')}
+        accessibilityLabel={`${name}. Your details and password`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}
+      >
+        <Avatar name={name} size={56} tone="maize" />
+        <View style={{ flex: 1 }}>
+          <Text variant="heading" color="onField" numberOfLines={1}>{name}</Text>
+          <Text variant="small" color="onFieldSoft" numberOfLines={1}>{pick(currentUser, 'email') || pick(currentUser, 'phone') || 'See your details'}</Text>
         </View>
-      </SafeAreaView>
-      
-      <ScrollView contentContainerStyle={styles.Scroll} showsVerticalScrollIndicator={false}>
-        
-        <Text style={[styles.SectionTitle, { color: theme.accent }]}>Account</Text>
-        <View style={[styles.GlassCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <RenderSettingItem 
-            icon={User} 
-            label="Account & Profile" 
-            subLabel={CurrentUser?.name || "Member"} 
-            onPress={() => navigation.navigate('AccountSettings')} 
-            isLast
-          />
-        </View>
+        <ChevronRight size={20} color={ui.onFieldSoft} />
+      </Card>
 
-        <Text style={[styles.SectionTitle, { color: theme.accent, marginTop: 25 }]}>Preferences</Text>
-        <View style={[styles.GlassCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          {/* <RenderSettingItem 
-            icon={Bell} 
-            label="Notification Settings" 
-            onPress={() => navigation.navigate('NotificationSettings')} 
-          /> */}
-          <RenderSettingItem 
-            icon={Sun} 
-            label="App Experience" 
-            onPress={() => navigation.navigate('ExperienceSettings')} 
-            isLast
-          />
-        </View>
+      <Section title="Your app">
+        <RowGroup>
+          <Row icon={UserCog} title="Details and password" onPress={() => navigation.navigate('AccountSettings')} />
+          <Row icon={Bell} title="Notifications" onPress={() => navigation.navigate('NotificationSettings')} />
+          <Row icon={isDark ? Moon : Sun} title="Appearance" subtitle={isDark ? 'Dark' : 'Light'} onPress={() => navigation.navigate('ExperienceSettings')} />
+        </RowGroup>
+      </Section>
 
-        <Text style={[styles.SectionTitle, { color: theme.accent, marginTop: 25 }]}>Support</Text>
-        <View style={[styles.GlassCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <RenderSettingItem 
-            icon={HelpCircle} 
-            label="Support & Help" 
-            onPress={() => navigation.navigate('SupportSettings')} 
-          />
-          <RenderSettingItem 
-            icon={Info} 
-            label="Legal & App Info" 
-            onPress={() => navigation.navigate('LegalSettings')} 
-            isLast
-          />
-        </View>
+      <Section title="Help and information">
+        <RowGroup>
+          <Row icon={Headphones} title="Get help" subtitle="Chat, call or read common questions" onPress={() => navigation.navigate('SupportSettings')} />
+          <Row icon={FileText} title="Legal and about" onPress={() => navigation.navigate('LegalSettings')} />
+        </RowGroup>
+      </Section>
 
-        <TouchableOpacity 
-          style={[
-            styles.LogoutBtn, 
-            { backgroundColor: isDark ? '#450a0a' : '#fee2e2', borderColor: isDark ? '#7f1d1d' : '#fecaca' },
-            IsLoading && { opacity: 0.5 }
-          ]} 
-          onPress={HandleLogoutPress} 
-          disabled={IsLoading}
-        >
-          {IsLoading ? (
-            <ActivityIndicator color="#ef4444" size="small" />
-          ) : (
-            <>
-              <LogOut color="#ef4444" size={20} strokeWidth={2.5} />
-              <Text style={styles.LogoutText}>Log Out</Text>
-            </>
-          )}
-        </TouchableOpacity>
+      <Button title="Sign out" icon={LogOut} variant="danger" onPress={() => setConfirming(true)} style={{ marginTop: space.xxl }} />
+      <Text variant="small" color="inkSoft" align="center" style={{ marginTop: space.lg }}>
+        {`${BRAND.name} ${Constants.expoConfig?.version || ''}`.trim()}
+      </Text>
 
-        <View style={styles.Footer}>
-          <Text style={[styles.FooterText, { color: theme.subtext }]}>RieRa v1.2.0 (Build 44)</Text>
-          <Text style={[styles.FooterSubText, { color: theme.subtext }]}>Secure ZAR Agriculture Marketplace</Text>
-        </View>
-      </ScrollView>
-    </View>
+      <ProfessionalModal
+        visible={confirming}
+        onClose={() => setConfirming(false)}
+        type="warning"
+        title="Sign out?"
+        message={isDriver ? 'You will go offline and stop getting offers.' : 'You will need your password to sign in again.'}
+        buttons={[
+          { text: 'Stay', style: 'cancel', disabled: leaving },
+          { text: 'Sign out', style: 'destructive', loading: leaving, autoClose: false, onPress: signOut },
+        ]}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  Container: { flex: 1 },
-  HeaderWrapper: { borderBottomWidth: 1, paddingTop: Platform.OS === 'android' ? 10 : 0 },
-  CompactHeader: { height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 15 },
-  BackButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', borderRadius: 12 },
-  HeaderTitle: { fontSize: 18, fontWeight: '900' },
-  Scroll: { padding: 20, paddingBottom: 60 },
-  SectionTitle: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1.5, marginLeft: 5, marginBottom: 10 },
-  GlassCard: { borderRadius: 24, borderWidth: 1, overflow: 'hidden', elevation: 3, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 10 },
-  itemRow: { flexDirection: 'row', alignItems: 'center', padding: 18 },
-  iconCircle: { width: 44, height: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  itemTextContainer: { flex: 1, marginLeft: 15 },
-  itemLabel: { fontSize: 16, fontWeight: '700' },
-  itemSubLabel: { fontSize: 13, marginTop: 2 },
-  LogoutBtn: { padding: 18, borderRadius: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 30, borderWidth: 1, gap: 10 },
-  LogoutText: { color: '#ef4444', fontWeight: '800', fontSize: 16 },
-  Footer: { marginTop: 40, alignItems: 'center', opacity: 0.6 },
-  FooterText: { fontSize: 12, fontWeight: '700' },
-  FooterSubText: { fontSize: 10, fontWeight: '600', marginTop: 4 }
-});

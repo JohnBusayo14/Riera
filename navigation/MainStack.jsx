@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
+import { createDrawerNavigator } from '@react-navigation/drawer';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, Dimensions, Alert } from 'react-native';
-import Icon from 'react-native-vector-icons/Ionicons'; 
+import { View, useWindowDimensions } from 'react-native';
+import Toast from 'react-native-toast-message';
+import { Bell, CircleUser, House, Package, Settings, Sprout, Store, Truck, Wallet } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { fontFamily } from '../theme/tokens';
+import CustomDrawerContent from './CustomDrawerContent';
 
 // Context & Services
-import { useAuth } from '../auth/AuthContext'; 
+import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
 
@@ -36,8 +40,9 @@ import TermsScreen from '../settings/components/TermsScreen';
 import PrivacyPolicyScreen from '../settings/components/PrivacyPolicyScreen';
 import DataUsagePolicyScreen from '../settings/components/DataUsagePolicyScreen';
 import AboutCompanyScreen from '../settings/components/AboutCompanyScreen';
-import OnboardingScreen from '../screens/OnboardingScreen';
 import FAQScreen from '../settings/components/FAQScreen';
+import FeedbackScreen from '../settings/components/FeedbackScreen';
+import ReportProblemScreen from '../settings/components/ReportProblemScreen';
 import PaymentWebView from '../wallet/PaymentWebView';
 import SellerDashboard from '../seller/SellerDashboard';
 import SellerVerificationScreen from '../seller/SellerVerificationScreen';
@@ -46,14 +51,11 @@ import Inventory from '../seller/Inventory';
 import ActiveOrders from '../seller/ActiveOrders';
 import DisputeScreen from '../screens/DisputeScreen';
 import CartScreen from '../agroShop/components/CartScreen';
-import MarketplaceDestinationStep from '../agroShop/components/MarketplaceDestinationStep';
 import OzowPaymentScreen from '../wallet/OzowPaymentScreen';
 import WithdrawFundsScreen from '../wallet/WithdrawFundsScreen';
-import ProfileScreen from '../settings/AccountSettingsScreen';
 import EditProductModal from '../seller/EditProductModal';
 import SetPinScreen from '../wallet/SetPinScreen';
 import LinkBankAccountScreen from '../wallet/LinkBankAccountScreen';
-import BobGoSearchScreen from '../seller/BobGoSearchScreen';
 import DriverDashboard from '../driver/DriverDashboard';
 import MarketplaceQuoteStep from '../agroShop/components/MarketplaceQuoteStep';
 import AvailableDeliveriesScreen from '../driver/AvailableDeliveriesScreen';
@@ -73,68 +75,55 @@ const Stack = createNativeStackNavigator();
 /**
  * 1. BOTTOM TABS (For Buyers/Sellers)
  */
+const TAB_ICON = (TabIcon) => function TabBarIcon({ focused }) {
+  const { ui } = useTheme();
+  return (
+    <View style={{ width: 56, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? ui.field : 'transparent' }}>
+      <TabIcon size={21} color={focused ? ui.maize : ui.inkSoft} strokeWidth={2} />
+    </View>
+  );
+};
+
 const BottomTabs = () => {
-  const { colors: Colors } = useTheme();
+  const { ui } = useTheme();
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarStyle: [styles.TabBar, { backgroundColor: Colors.Surface, borderTopColor: Colors.Border }],
-        tabBarActiveTintColor: Colors.Primary,
-        tabBarInactiveTintColor: Colors.TextSecondary,
-        tabBarLabelStyle: { fontWeight: '900', fontSize: 10, marginBottom: 5 }
+        tabBarStyle: {
+          height: 74 + insets.bottom,
+          paddingTop: 5,
+          paddingBottom: insets.bottom + 5,
+          backgroundColor: ui.surface,
+          borderTopColor: ui.line,
+          borderTopWidth: 1,
+          elevation: 0,
+        },
+        tabBarIconStyle: { width: 56, height: 32 },
+        tabBarActiveTintColor: ui.ink,
+        tabBarInactiveTintColor: ui.inkSoft,
+        tabBarLabelStyle: { fontFamily: fontFamily[600], fontSize: 12.5, lineHeight: 16, marginTop: 2 },
+        tabBarLabelPosition: 'below-icon',
+        tabBarHideOnKeyboard: true,
       }}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ tabBarLabel: 'HOME', tabBarIcon: ({ color }) => <Icon name="grid-outline" size={22} color={color} /> }} />
-      <Tab.Screen name="ShopHome" component={ShopHomeScreen} options={{ tabBarLabel: 'MARKET', tabBarIcon: ({ color }) => <Icon name="cart-outline" size={22} color={color} /> }} />
-      <Tab.Screen name="Orders" component={OrderHistoryScreen} options={{ tabBarLabel: 'HISTORY', tabBarIcon: ({ color }) => <Icon name="receipt-outline" size={22} color={color} /> }} />
-      <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'WALLET', tabBarIcon: ({ color }) => <Icon name="wallet-outline" size={22} color={color} /> }} />
-      <Tab.Screen name="SettingsTab" component={SettingsScreen} options={{ tabBarLabel: 'SETTINGS', tabBarIcon: ({ color }) => <Icon name="settings-outline" size={22} color={color} /> }} />
+      <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ tabBarLabel: 'Home', tabBarIcon: TAB_ICON(House) }} />
+      <Tab.Screen name="ShopHome" component={ShopHomeScreen} options={{ tabBarLabel: 'Market', tabBarIcon: TAB_ICON(Store) }} />
+      <Tab.Screen name="Orders" component={OrderHistoryScreen} options={{ tabBarLabel: 'Orders', tabBarIcon: TAB_ICON(Package) }} />
+      <Tab.Screen name="Wallet" component={WalletScreen} options={{ tabBarLabel: 'Wallet', tabBarIcon: TAB_ICON(Wallet) }} />
+      <Tab.Screen name="SettingsTab" component={SettingsScreen} options={{ tabBarLabel: 'Account', tabBarIcon: TAB_ICON(CircleUser) }} />
     </Tab.Navigator>
   );
 };
 
 /**
- * 2. CUSTOM DRAWER CONTENT (Role-Aware)
- */
-const CustomDrawerContent = (props) => {
-  const { currentUser: User, logout: Logout } = useAuth(); 
-  const { colors: Colors, isDark: IsDark } = useTheme();
-  const LOGOUT_BG = IsDark ? '#450a0a' : '#fee2e2';
-
-  return (
-    <View style={{ flex: 1, backgroundColor: Colors.Background }}>
-      <View style={[styles.DrawerHeader, { backgroundColor: IsDark ? '#1e293b' : '#F8FAFC', borderBottomColor: Colors.Border }]}>
-        <View style={[styles.DrawerAvatar, { backgroundColor: Colors.Primary }]}>
-          <Text style={styles.DrawerAvatarText}>{User?.name?.charAt(0).toUpperCase() || 'A'}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.DrawerName, { color: Colors.TextPrimary }]} numberOfLines={1}>{User?.name || 'RieRa User'}</Text>
-          <View style={[styles.RoleBadge, { backgroundColor: Colors.Primary + '20' }]}>
-            <Text style={[styles.DrawerRole, { color: Colors.Primary }]}>{User?.Role || User?.role || 'SENDER'}</Text>
-          </View>
-        </View>
-      </View>
-
-      <DrawerContentScrollView {...props}>
-        <DrawerItemList {...props} activeTintColor={Colors.Primary} activeBackgroundColor={Colors.Primary + '15'} labelStyle={{ fontWeight: '800' }} />
-      </DrawerContentScrollView>
-      
-      <TouchableOpacity style={[styles.DrawerLogout, { backgroundColor: LOGOUT_BG }]} onPress={Logout}>
-        <Icon name="log-out" size={20} color="#ef4444" style={{ marginRight: 10 }} />
-        <Text style={styles.DrawerLogoutText}>Secure Sign Out</Text>
-      </TouchableOpacity>
-    </View>
-  );
-};
-
-/**
- * 3. DRAWER NAVIGATOR (Handles Initial Route per Role)
+ * 2. DRAWER NAVIGATOR (Handles Initial Route per Role)
  */
 const AppDrawer = () => {
   const { currentUser: User } = useAuth();
-  const { colors: Colors } = useTheme();
-  
+  const { ui } = useTheme();
+  const { width } = useWindowDimensions();
   // Normalized Role Check
   const userRole = (User?.Role || User?.role || '').toUpperCase();
   const IsSeller = userRole === 'SELLER';
@@ -143,48 +132,50 @@ const AppDrawer = () => {
   return (
     <Drawer.Navigator
       drawerContent={(props) => <CustomDrawerContent {...props} />}
-      // This ensures if a driver is in MainStack, they still see their dashboard first
+      // A driver or seller lands on their own console, not the buying tabs.
       initialRouteName={IsDriver ? "DriverConsole" : IsSeller ? "SellerHome" : "MainTabs"}
       screenOptions={{
         headerShown: false,
-        drawerStyle: { width: Dimensions.get('window').width * 0.8, backgroundColor: Colors.Background },
-        drawerActiveTintColor: Colors.Primary,
-        drawerLabelStyle: { fontWeight: '800', marginLeft: -10 }
+        drawerStyle: { width: Math.min(width * 0.82, 340), backgroundColor: ui.canvas },
+        drawerActiveTintColor: ui.ink,
+        drawerInactiveTintColor: ui.inkSoft,
+        drawerActiveBackgroundColor: ui.sunken,
+        drawerItemStyle: { borderRadius: 12, marginVertical: 2 },
+        drawerLabelStyle: { fontFamily: fontFamily[600], fontSize: 16 },
+        overlayColor: ui.scrim,
       }}
     >
-      {/* Driver View (Hidden from Buyers/Sellers) */}
       {IsDriver && (
-        <Drawer.Screen 
-          name="DriverConsole" 
-          component={DriverDashboard} 
-          options={{ title: 'Driver Dashboard', drawerIcon: ({ color }) => <Icon name="speedometer-outline" size={20} color={color} /> }} 
+        <Drawer.Screen
+          name="DriverConsole"
+          component={DriverDashboard}
+          options={{ title: 'Driver dashboard', drawerIcon: ({ color }) => <Truck size={21} color={color} /> }}
         />
       )}
 
-      {/* Seller View */}
       {IsSeller && (
-        <Drawer.Screen 
-          name="SellerHome" 
-          component={SellerDashboard} 
-          options={{ title: 'Seller Console', drawerIcon: ({ color }) => <Icon name="storefront-outline" size={20} color={color} /> }} 
+        <Drawer.Screen
+          name="SellerHome"
+          component={SellerDashboard}
+          options={{ title: 'Seller console', drawerIcon: ({ color }) => <Sprout size={21} color={color} /> }}
         />
       )}
 
-      {/* Shared Tabs (Buyer Experience) */}
-      <Drawer.Screen 
-        name="MainTabs" 
-        component={BottomTabs} 
-        options={{ title: IsSeller || IsDriver ? 'Switch to Buying' : 'Dashboard', drawerIcon: ({ color }) => <Icon name="grid-outline" size={20} color={color} /> }} 
+      {/* Buying tabs, shared by every role */}
+      <Drawer.Screen
+        name="MainTabs"
+        component={BottomTabs}
+        options={{ title: IsSeller || IsDriver ? 'Switch to buying' : 'Home', drawerIcon: ({ color }) => <Store size={21} color={color} /> }}
       />
-      
-      <Drawer.Screen name="Notifications" component={NotificationScreen} options={{ drawerIcon: ({ color }) => <Icon name="notifications-outline" size={20} color={color} /> }} />
-      <Drawer.Screen name="Settings" component={SettingsScreen} options={{ drawerIcon: ({ color }) => <Icon name="settings-outline" size={20} color={color} /> }} />
+
+      <Drawer.Screen name="Notifications" component={NotificationScreen} options={{ drawerIcon: ({ color }) => <Bell size={21} color={color} /> }} />
+      <Drawer.Screen name="Settings" component={SettingsScreen} options={{ drawerIcon: ({ color }) => <Settings size={21} color={color} /> }} />
     </Drawer.Navigator>
   );
 };
 
 /**
- * 4. MAIN STACK (The Root of Logged-In Navigation)
+ * 3. MAIN STACK (The Root of Logged-In Navigation)
  */
 export default function MainStack() {
   const Navigation = useNavigation();
@@ -221,18 +212,18 @@ export default function MainStack() {
       };
       const Response = await apiClient.post('/orders/agro/checkout', FinalRequest);
       if (Response.status === 200 || Response.status === 201) {
-        await FetchWalletBalance(); 
+        await FetchWalletBalance();
         Navigation.navigate('OrderSuccessScreen', { OrderId: Response.data?.orderId || 'Success', TotalAmount: Payload.totalAmount });
       }
     } catch (Err) {
-      Alert.alert("Payment Error", Err.response?.data?.message || "Insufficient wallet funds.");
+      Toast.show({ type: 'error', text1: "We couldn't place your order", text2: Err.response?.data?.message || 'Check your wallet balance and try again.' });
     }
   };
 
   return (
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="DrawerRoot" component={AppDrawer} />
-      
+
       {/* Order & Wallet Flow */}
       <Stack.Screen name="NewRequest" component={LocalRequestScreen} />
       <Stack.Screen name="InternationalRequest" component={InternationalRequestScreen} />
@@ -247,14 +238,14 @@ export default function MainStack() {
       <Stack.Screen name="OzowPayment" component={OzowPaymentScreen} />
       <Stack.Screen name="WithdrawFunds" component={WithdrawFundsScreen} />
       <Stack.Screen name="PaymentWebView" component={PaymentWebView} options={{ presentation: 'modal' }} />
-      
+
       {/* Seller Flow */}
       <Stack.Screen name="SellerVerification" component={SellerVerificationScreen} />
       <Stack.Screen name="AddProduct" component={AddProduct} />
       <Stack.Screen name="Inventory" component={Inventory} />
       <Stack.Screen name="ActiveOrders" component={ActiveOrders} />
       <Stack.Screen name="EditProduct" component={EditProductModal} />
-      
+
       {/* Settings Flow */}
       <Stack.Screen name="AccountSettings" component={AccountSettingsScreen} />
       <Stack.Screen name="ExperienceSettings" component={ExperienceSettingsScreen} />
@@ -262,6 +253,8 @@ export default function MainStack() {
       <Stack.Screen name="SupportSettings" component={SupportSettingsScreen} />
       <Stack.Screen name="LegalSettings" component={LegalSettingsScreen} />
       <Stack.Screen name="FAQs" component={FAQScreen} />
+      <Stack.Screen name="Feedback" component={FeedbackScreen} />
+      <Stack.Screen name="ReportProblem" component={ReportProblemScreen} />
       <Stack.Screen name="Terms" component={TermsScreen} />
       <Stack.Screen name="Privacy" component={PrivacyPolicyScreen} />
       <Stack.Screen name="DataUsage" component={DataUsagePolicyScreen} />
@@ -279,7 +272,7 @@ export default function MainStack() {
       <Stack.Screen name="BankSelector" component={BankSelectorScreen} />
       <Stack.Screen name="TripHistory" component={TripHistoryScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-      
+
       {/* Marketplace Conditional Rendering */}
       <Stack.Screen name="MarketplaceLocal">
         {(props) => <MarketplaceLocalRequestScreen {...props} onSubmit={HandleAgroCheckout} walletBalance={WalletBalance} />}
@@ -290,23 +283,3 @@ export default function MainStack() {
     </Stack.Navigator>
   );
 }
-
-const styles = StyleSheet.create({
-  TabBar: { 
-    height: Platform.OS === 'ios' ? 92 : 75, 
-    paddingBottom: Platform.OS === 'ios' ? 32 : 12, 
-    borderTopWidth: 1.5,
-    ...Platform.select({
-      ios: { shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 10 },
-      android: { elevation: 12 }
-    })
-  },
-  DrawerHeader: { padding: 24, paddingTop: Platform.OS === 'ios' ? 60 : 50, borderBottomWidth: 1.5, flexDirection: 'row', alignItems: 'center', gap: 15 },
-  DrawerAvatar: { width: 60, height: 60, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  DrawerAvatarText: { color: 'white', fontSize: 24, fontWeight: '900' },
-  DrawerName: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
-  RoleBadge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, marginTop: 4 },
-  DrawerRole: { fontSize: 10, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 1 },
-  DrawerLogout: { padding: 16, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', margin: 20, marginBottom: Platform.OS === 'ios' ? 40 : 25 },
-  DrawerLogoutText: { color: '#ef4444', fontWeight: '900', fontSize: 15 },
-});

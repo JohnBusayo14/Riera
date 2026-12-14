@@ -709,9 +709,9 @@ export default function ProductDetailScreen({ product, onClose, onAddToCart }) {
 
   // Mock data for recommendations
   const recommendations = [
-    { id: 1, image: product.images[0], price: 'ZAR175.52', sold: 116 },
-    { id: 2, image: product.images[0], price: 'ZAR213.79', sold: 21 },
-    { id: 3, image: product.images[0], price: 'ZAR516.58', sold: 5 },
+    { id: 1, image: product.images[0], price: '₦175.52', sold: 116 },
+    { id: 2, image: product.images[0], price: '₦213.79', sold: 21 },
+    { id: 3, image: product.images[0], price: '₦516.58', sold: 5 },
   ];
 
   const tabs = ['Overview', 'Reviews', 'Description', 'Recommended items'];
@@ -863,10 +863,10 @@ export default function ProductDetailScreen({ product, onClose, onAddToCart }) {
           <View style={styles.priceSection}>
             <View style={styles.priceRow}>
               <Text style={[styles.price, { color: theme.colors.primary }]}>
-                ZAR{selectedGauge.price}
+                ₦{selectedGauge.price}
               </Text>
               <Text style={[styles.priceSubtext, { color: theme.colors.textMuted }]}>
-                Pay in ZAR, Shop the World
+                Pay in naira, Shop the World
               </Text>
             </View>
             <Text style={[styles.taxNote, { color: theme.colors.textMuted }]}>
@@ -884,7 +884,7 @@ export default function ProductDetailScreen({ product, onClose, onAddToCart }) {
           {/* Shipping */}
           <View style={[styles.shippingSection, { backgroundColor: theme.colors.surface }]}>
             <Text style={[styles.shippingText, { color: theme.colors.textPrimary }]}>
-              <Text style={{ fontWeight: '700' }}>Shipping: ZAR370.92,</Text>
+              <Text style={{ fontWeight: '700' }}>Shipping: ₦370.92,</Text>
               <Text style={{ color: theme.colors.textSecondary }}> Delivery: Mar 01 - 11</Text>
             </Text>
           </View>

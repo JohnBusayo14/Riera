@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   navItem: { alignItems: 'center', flex: 1 },
   navText: { fontSize: 10, fontWeight: '900', color: COLORS.slate400, marginTop: 4 },
   navActive: { color: COLORS.primary },
-  drawerOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 23, 42, 0.4)', zIndex: 99 },
+  drawerOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15, 23, 42, 0.4)', zIndex: 99 },
   drawer: { position: 'absolute', top: 0, bottom: 0, width: width * 0.82, backgroundColor: 'white', zIndex: 100, paddingVertical: 40 },
   drawerHeader: { padding: 30, backgroundColor: COLORS.background, marginBottom: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
   drawerAvatar: { width: 64, height: 64, borderRadius: 20, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center', marginBottom: 15 },

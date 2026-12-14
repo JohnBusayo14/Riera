@@ -1,112 +1,31 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
-  withTiming, 
-  withDelay, 
-  Easing,
-  interpolate
-} from 'react-native-reanimated';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useTheme } from '../context/ThemeContext';
+import { BRAND, RoadProgress, Text, space } from '../components/ui';
 
-const { width } = Dimensions.get('window');
-
+/** One drive from the farm gate to the door, then the app opens. */
 const SplashScreen = ({ onFinish }) => {
-  // Animation values
-  const nameOpacity = useSharedValue(0);
-  const nameTranslateY = useSharedValue(20);
-  const mottoOpacity = useSharedValue(0);
-  const scale = useSharedValue(0.95);
+  const { ui } = useTheme();
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    // 1. Animate Company Name
-    nameOpacity.value = withTiming(1, { duration: 1000 });
-    nameTranslateY.value = withTiming(0, { 
-      duration: 1000, 
-      easing: Easing.out(Easing.exp) 
-    });
-
-    // 2. Animate Motto with a slight delay
-    mottoOpacity.value = withDelay(800, withTiming(1, { duration: 1200 }));
-    
-    // 3. Subtle background scale
-    scale.value = withTiming(1, { duration: 1000 });
-
-    // 4. Exit trigger
-    const timer = setTimeout(() => {
-      if (onFinish) onFinish();
-    }, 1500);
-
-    return () => clearTimeout(timer);
+    const start = setTimeout(() => setProgress(1), 250);
+    const done = setTimeout(() => onFinish?.(), 1500);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(done);
+    };
   }, []);
 
-  const animatedNameStyle = useAnimatedStyle(() => ({
-    opacity: nameOpacity.value,
-    transform: [{ translateY: nameTranslateY.value }, { scale: scale.value }]
-  }));
-
-  const animatedMottoStyle = useAnimatedStyle(() => ({
-    opacity: mottoOpacity.value,
-  }));
-
   return (
-    <View style={styles.container}>
-      <Animated.View style={[styles.content, animatedNameStyle]}>
-        <Text style={styles.brandName}>RieRa</Text>
-        
-        <View style={styles.dividerContainer}>
-            <Animated.View style={[styles.divider, animatedMottoStyle]} />
-        </View>
-
-        <Animated.View style={animatedMottoStyle}>
-          <Text style={styles.motto}>
-            Fresh. <Text style={styles.dot}>Local.</Text> Authentic.
-          </Text>
-        </Animated.View>
-      </Animated.View>
+    <View style={{ flex: 1, backgroundColor: ui.field, justifyContent: 'center', padding: space.xxxl }}>
+      <StatusBar style="light" />
+      <Text variant="hero" color="onField" style={{ fontSize: 60, lineHeight: 62 }} maxFontSizeMultiplier={1}>{BRAND.name}</Text>
+      <Text color="onFieldSoft" style={{ fontSize: 18, lineHeight: 25, marginTop: space.xs }}>{BRAND.tagline}</Text>
+      <RoadProgress progress={progress} onField label="Starting the app" style={{ marginTop: space.xxxl }} />
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#004d2c', // Deep professional green
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  content: {
-    alignItems: 'center',
-  },
-  brandName: {
-    fontSize: 58,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 4,
-    textTransform: 'uppercase',
-  },
-  dividerContainer: {
-    height: 2,
-    width: 40,
-    marginVertical: 15,
-    overflow: 'hidden',
-  },
-  divider: {
-    height: '100%',
-    backgroundColor: '#99e2b4', // Mint accent
-    width: '100%',
-  },
-  motto: {
-    fontSize: 16,
-    color: '#d1d1d1',
-    fontWeight: '400',
-    letterSpacing: 2,
-    fontStyle: 'italic',
-  },
-  dot: {
-    color: '#99e2b4',
-    fontWeight: 'bold',
-  }
-});
 
 export default SplashScreen;

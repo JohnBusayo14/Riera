@@ -1,133 +1,67 @@
-import React, { useState } from 'react';
-import { 
-  View, 
-  StyleSheet, 
-  ScrollView, 
-  TouchableOpacity, 
-  SafeAreaView 
-} from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import { ArrowLeft } from 'lucide-react-native';
-import { COLORS, Icons } from '../constants';
-import SettingSection from './components/SettingSection';
-import SettingItem from './components/SettingItem';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { Bell, BellOff, BellRing, Package, Wallet } from 'lucide-react-native';
+import { Button, Card, EmptyState, Row, RowGroup, Screen, Section, SkeletonList, Text, space } from '../components/ui';
 
-export default function NotificationSettingsScreen({ onBack }) {
+/**
+ * The server has no per-topic switches, so this page shows the one setting that
+ * really decides whether alerts arrive: the phone's own permission.
+ */
+export default function NotificationSettingsScreen() {
   const navigation = useNavigation();
-  const [prefs, setPrefs] = useState({
-    push: true,
-    sms: false,
-    email: true,
-    orders: true,
-    payments: true,
-    system: true,
-    marketing: false
-  });
+  const [permission, setPermission] = useState(null);
 
-  const toggle = (key) => setPrefs(prev => ({ ...prev, [key]: !prev[key] }));
-
-  // Handle back navigation
-  const handleBack = () => {
-    if (onBack) {
-      onBack();
-    } else {
-      navigation.goBack();
+  const check = useCallback(async () => {
+    try {
+      setPermission(await Notifications.getPermissionsAsync());
+    } catch (error) {
+      console.log('Notification permission check failed:', error?.message);
+      setPermission({ granted: false, canAskAgain: false });
     }
+  }, []);
+
+  useFocusEffect(useCallback(() => { check(); }, [check]));
+  // The person may have just come back from the phone's settings.
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
+    return () => listener.remove();
+  }, [check]);
+
+  const turnOn = async () => {
+    if (!permission?.canAskAgain) { Linking.openSettings(); return; }
+    setPermission(await Notifications.requestPermissionsAsync());
   };
 
+  const on = !!permission?.granted;
   return (
-    <View style={styles.container}>
-      {/* COMPACT HEADER: Matching the updated app design */}
-      <SafeAreaView style={styles.headerWrapper}>
-        <View style={styles.compactHeader}>
-          <TouchableOpacity 
-            style={styles.backButton} 
-            onPress={() => navigation.goBack()}
-          >
-            <ArrowLeft size={22} color="#0f172a" strokeWidth={2.5} />
-          </TouchableOpacity>
-          <Icons.Text style={styles.headerTitle}>Notifications</Icons.Text>
-          <View style={{ width: 40 }} /> 
-        </View>
-      </SafeAreaView>
+    <Screen title="Notifications">
+      {!permission ? <SkeletonList count={1} height={220} /> : (
+        <Card>
+          <EmptyState
+            icon={on ? BellRing : BellOff}
+            title={on ? 'Notifications are on' : 'Notifications are off'}
+            body={on ? 'We only send alerts about your account and orders.' : 'You may miss order updates and payments.'}
+            action={on ? undefined : permission.canAskAgain ? 'Turn on' : 'Open phone settings'}
+            onAction={turnOn}
+            style={{ paddingVertical: space.lg, paddingHorizontal: 0 }}
+          />
+          {on ? <Button title="Change in phone settings" variant="soft" onPress={() => Linking.openSettings()} /> : null}
+        </Card>
+      )}
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <SettingSection title="CHANNELS">
-          <SettingItem 
-            icon={<Icons.Bell color="#0f172a" />} 
-            label="Push Notifications" 
-            type="switch" 
-            value={prefs.push} 
-            onValueChange={() => toggle('push')} 
-          />
-          <SettingItem 
-            icon={<Icons.Message color="#0f172a" />} 
-            label="SMS Notifications" 
-            type="switch" 
-            value={prefs.sms} 
-            onValueChange={() => toggle('sms')} 
-          />
-          <SettingItem 
-            icon={<Icons.Info color="#0f172a" />} 
-            label="Email Notifications" 
-            type="switch" 
-            value={prefs.email} 
-            onValueChange={() => toggle('email')} 
-          />
-        </SettingSection>
+      <Section title="What we tell you about">
+        <RowGroup>
+          <Row icon={Package} title="Orders" subtitle="New orders, deliveries and arrivals" />
+          <Row icon={Wallet} title="Money" subtitle="Payments in and out of your wallet" />
+        </RowGroup>
+      </Section>
 
-        <SettingSection title="ALERTS">
-          <SettingItem 
-            icon={<Icons.Package color="#0f172a" />} 
-            label="Order Updates" 
-            subLabel="Status changes and arrivals" 
-            type="switch" 
-            value={prefs.orders} 
-            onValueChange={() => toggle('orders')} 
-          />
-          <SettingItem 
-            icon={<Icons.Wallet color="#0f172a" />} 
-            label="Payment Alerts" 
-            subLabel="Wallet funding and withdrawals" 
-            type="switch" 
-            value={prefs.payments} 
-            onValueChange={() => toggle('payments')} 
-          />
-          <SettingItem 
-            icon={<Icons.Shield color="#0f172a" />} 
-            label="System Announcements" 
-            type="switch" 
-            value={prefs.system} 
-            onValueChange={() => toggle('system')} 
-          />
-        </SettingSection>
-
-        <SettingSection title="PROMOTIONS">
-          <SettingItem 
-            icon={<Icons.Globe color="#0f172a" />} 
-            label="Marketing Messages" 
-            subLabel="News and offers" 
-            type="switch" 
-            value={prefs.marketing} 
-            onValueChange={() => toggle('marketing')} 
-          />
-        </SettingSection>
-      </ScrollView>
-    </View>
+      <RowGroup style={{ marginTop: space.md }}>
+        <Row icon={Bell} title="See your notifications" onPress={() => navigation.popTo('DrawerRoot', { screen: 'Notifications' })} />
+      </RowGroup>
+      <Text variant="small" color="inkSoft" style={{ marginTop: space.md }}>Everything we send is also saved in the app.</Text>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background || '#f8fafc' },
-  headerWrapper: { backgroundColor: 'white', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  compactHeader: { 
-    height: 50, 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    justifyContent: 'space-between', 
-    paddingHorizontal: 15 
-  },
-  backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '800', color: '#0f172a' },
-  scroll: { padding: 20 },
-});

@@ -1,4 +1,4 @@
-import Pusher from 'pusher-js';
+import { Pusher } from 'pusher-js';
 
 // Configuration using the keys from your backend setup [cite: 2026-01-28]
 const PusherConfig = {

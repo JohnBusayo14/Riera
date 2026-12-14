@@ -33,12 +33,12 @@ export const CartProvider = ({ children }) => {
     // 1. CHECK FOR CONFLICT: Different Seller detected
     if (cart.length > 0 && cart[0].sellerId !== newSellerId) {
       Alert.alert(
-        "Start New Order?",
-        `Your cart contains items from another store. You can only checkout from one store at a time. Clear cart and add this instead?`,
+        "Start a new basket?",
+        "Your basket has products from another seller. You can buy from one seller at a time.",
         [
-          { text: "Cancel", style: "cancel" },
+          { text: "Keep my basket", style: "cancel" },
           { 
-            text: "Clear & Add", 
+            text: "Start new", 
             onPress: () => {
               const newItem = formatItem(product, selectedGauge, quantity);
               setCart([newItem]);
