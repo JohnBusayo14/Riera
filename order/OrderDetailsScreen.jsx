@@ -11,7 +11,7 @@ import {
   Button, Card, EmptyState, IconButton, KeyValue, Notice, RouteStops, Screen, Section, StatusPill, Text, space,
 } from '../components/ui';
 import { dateTime, money, orderRef, shortDate } from '../utils/format';
-import { sellerDelivers } from '../utils/delivery';
+import { paidToFarmer, sellerDelivers } from '../utils/delivery';
 import { emailSupport } from '../settings/support';
 
 export default function OrderDetailsScreen() {
@@ -56,7 +56,7 @@ export default function OrderDetailsScreen() {
   const Shipping = Order.shippingFee == null ? null : Number(Order.shippingFee);
   const ItemsTotal = Items.reduce((sum, i) => sum + (i.priceAtPurchase || 0) * (i.quantity || 0), 0);
   const Discount = Shipping != null && ItemsTotal > 0 ? ItemsTotal + Shipping - Cost : 0;
-  const CanCancel = RawStatus === 'PENDING' || RawStatus === 'ACCEPTED';
+  const CanCancel = ['PENDING', 'ACCEPTED', 'CONFIRMED', 'PROCESSING'].includes(RawStatus);
 
   return (
     <Screen
@@ -102,7 +102,7 @@ export default function OrderDetailsScreen() {
           total={Cost}
           lines={[
             ...Items.map((i) => [`${i.quantity} x ${i.productName || i.product?.label || 'Product'}`, money((i.priceAtPurchase || 0) * (i.quantity || 0))]),
-            Shipping != null && ['Delivery', sellerDelivers(Order) ? 'Agreed with the farmer' : money(Shipping)],
+            Shipping != null && ['Delivery', sellerDelivers(Order) && !paidToFarmer(Order) ? 'Agreed with the farmer' : money(Shipping)],
             Discount > 0.01 && ['Discount', money(-Discount), 'success'],
           ]}
         />

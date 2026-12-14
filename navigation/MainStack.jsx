@@ -165,7 +165,11 @@ const AppDrawer = () => {
       <Drawer.Screen
         name="MainTabs"
         component={BottomTabs}
-        options={{ title: IsSeller || IsDriver ? 'Switch to buying' : 'Home', drawerIcon: ({ color }) => <Store size={21} color={color} /> }}
+        options={{
+          title: IsDriver ? 'Switch to buying' : 'Home',
+          drawerIcon: ({ color }) => <Store size={21} color={color} />,
+          ...(IsSeller && { drawerItemStyle: { display: 'none' } }),
+        }}
       />
 
       <Drawer.Screen name="Notifications" component={NotificationScreen} options={{ drawerIcon: ({ color }) => <Bell size={21} color={color} /> }} />

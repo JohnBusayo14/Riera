@@ -11,8 +11,9 @@ import ProfessionalModal from '../components/ProfessionalModal';
 import RatingInput from '../components/RatingInput';
 import { getStatus } from '../utils/orderStatus';
 import { money, orderRef, pick } from '../utils/format';
-import { sellerDelivers } from '../utils/delivery';
+import { paidToFarmer, sellerDelivers } from '../utils/delivery';
 import { getValidUri } from '../utils/helpers';
+import DeliveryFallback from './components/DeliveryFallback';
 import {
   BigFigure, Button, Card, EmptyState, IconButton, KeyValue, Notice, Photo, RoadProgress, Row, RowGroup, Screen, Section, Sheet,
   SkeletonList, StatusPill, TearLine, Text, space,
@@ -28,8 +29,11 @@ const POLL_MS = {
 const statusKey = (status) => String(status || 'Pending').toLowerCase().replace(/[^a-z]/g, '');
 
 /** What the seller should do or expect at each stage. */
-const guidance = (key, hasDriver, payout, selfDeliver) => {
-  if (selfDeliver) {
+const guidance = (key, hasDriver, payout, selfDeliver, feePaid) => {
+  if (selfDeliver && feePaid) {
+    if (['accepted', 'confirmed', 'processing'].includes(key)) return { tone: 'info', icon: Truck, title: 'You arrange this delivery', body: 'Mark it as sent when the goods leave. The delivery fee is paid to you with the goods.' };
+    if (key === 'dispatched') return { tone: 'info', icon: Truck, title: 'On its way', body: 'Mark it as delivered when the buyer has the goods.' };
+  } else if (selfDeliver) {
     if (key === 'pending') return { tone: 'warning', icon: Truck, title: 'The buyer wants you to deliver', body: 'Call them to agree the delivery cost and day. Accept only if you can bring the goods yourself.' };
     if (['accepted', 'confirmed'].includes(key)) return { tone: 'info', icon: Truck, title: 'You deliver this order', body: 'Mark it as sent when you set off. The buyer pays you for the delivery directly.' };
     if (key === 'dispatched') return { tone: 'info', icon: Truck, title: 'You are on your way', body: 'Mark it as delivered when the buyer has the goods.' };
@@ -119,6 +123,7 @@ export default function SellerOrderDetails({ route, navigation }) {
   };
   const handleFindDriver = () => navigation.navigate('DriverSearch', {
     orderId,
+    shippingFee: pick(order, 'shippingFee'),
     orderLat: pick(order, 'latitude'),
     orderLng: pick(order, 'longitude'),
   });
@@ -137,8 +142,10 @@ export default function SellerOrderDetails({ route, navigation }) {
   const total = Number(pick(order, 'totalAmount') || 0);
   // From the items, not the total: a coupon lowers what the buyer pays, never what the farmer earns.
   const itemsTotal = (pick(order, 'items') || []).reduce((sum, i) => sum + Number(pick(i, 'priceAtPurchase') || 0) * Number(pick(i, 'quantity') || 0), 0);
-  const commission = Number((itemsTotal * COMMISSION).toFixed(2));
-  const payout = Number((itemsTotal - commission).toFixed(2));
+  const feePaid = paidToFarmer(order);
+  const deliveryEarned = feePaid ? shippingFee : 0;
+  const commission = Number((itemsTotal * COMMISSION).toFixed(2)) + Number((deliveryEarned * COMMISSION).toFixed(2));
+  const payout = Number((itemsTotal + deliveryEarned - commission).toFixed(2));
   const items = pick(order, 'items') || [];
 
   const receiverName = pick(order, 'receiverName') || 'Buyer';
@@ -147,9 +154,10 @@ export default function SellerOrderDetails({ route, navigation }) {
   const hasDriver = !!pick(order, 'driverId');
   const driverName = pick(order, 'driverName');
   const onTheRoad = ['dispatched', 'shipped', 'intransit', 'arrived', 'delivered'].includes(key);
-  const readyToSend = ['accepted', 'confirmed', 'assigned'].includes(key);
+  const readyToSend = ['accepted', 'confirmed', 'processing', 'assigned'].includes(key);
+  const canRearrange = readyToSend && !hasDriver && shippingFee > 0;
   const selfDeliver = sellerDelivers(order);
-  const help = guidance(key, hasDriver, payout, selfDeliver);
+  const help = guidance(key, hasDriver, payout, selfDeliver, feePaid);
 
   const openMap = () => Linking.openURL(Platform.select({
     ios: `maps:0,0?q=${encodeURIComponent(address)}`,
@@ -224,14 +232,32 @@ export default function SellerOrderDetails({ route, navigation }) {
         </Section>
       ) : null}
 
+      {canRearrange && !selfDeliver ? <DeliveryFallback orderId={orderId} fee={shippingFee} onDone={fetchOrder} /> : null}
+
+      {selfDeliver && feePaid ? (
+        <Section title="Delivery">
+          <RowGroup>
+            <Row icon={Truck} tone="field" title={pick(order, 'courierName') || 'You are delivering'} subtitle={pick(order, 'courierPhone') || `${money(shippingFee)} delivery fee`} />
+            {canRearrange ? (
+              <Row
+                icon={Search}
+                title="Find a RieRa driver instead"
+                onPress={() => send('delivery', () => apiClient.post(`/seller/orders/${orderId}/delivery`, { by: 'RIERA' }), 'Now looking for a RieRa driver', "We couldn't change the delivery")}
+              />
+            ) : null}
+          </RowGroup>
+        </Section>
+      ) : null}
+
       <Section title="Your payment">
         <Card>
           <KeyValue label="Goods" value={money(itemsTotal)} />
+          {feePaid ? <KeyValue label="Delivery" value={money(shippingFee)} /> : null}
           <KeyValue label="Our fee (5%)" value={money(-commission)} />
           <TearLine />
           <KeyValue strong label="You earn" value={money(payout)} />
           <Text variant="small" color="inkSoft" style={{ marginTop: space.xs }}>
-            {selfDeliver
+            {selfDeliver && !feePaid
               ? `The buyer paid ${money(total)} for the goods. Your delivery cost is not included, so agree it with them directly.`
               : `The buyer paid ${money(total)}, including ${money(shippingFee)} for delivery.`}
           </Text>

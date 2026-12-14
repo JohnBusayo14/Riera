@@ -151,7 +151,7 @@ export const setupForegroundListener = (onMessageReceived) => {
     try {
       await ExpoNotifications.scheduleNotificationAsync({
         content: {
-          title: remoteMessage.notification?.title || "AgroMove Update",
+          title: remoteMessage.notification?.title || "RieRa Update",
           body: remoteMessage.notification?.body || "",
           data: remoteMessage.data,
           sound: 'doorbell.wav', // Matches channel config

@@ -6,6 +6,7 @@ import apiClient from '../services/apiClient';
 import { pick } from '../utils/format';
 import { Card, EmptyState, Notice, Screen, SkeletonList, Text, space } from '../components/ui';
 import DriverCard from './components/DriverCard';
+import DeliveryFallback from './components/DeliveryFallback';
 
 const POLL_PENDING_MS = 4000;
 const POLL_BROWSING_MS = 10000;
@@ -33,7 +34,7 @@ const Countdown = ({ startedAt }) => {
 };
 
 const DriverSearchScreen = ({ route, navigation }) => {
-  const { orderId } = route.params || {};
+  const { orderId, shippingFee } = route.params || {};
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -181,6 +182,7 @@ const DriverSearchScreen = ({ route, navigation }) => {
               <EmptyState icon={Truck} title="No drivers online right now" body="We keep looking while this page is open." action="Look again" onAction={() => { setRefreshing(true); checkPendingOffer(); }} />
             )
           ) : null}
+          {Number(shippingFee) > 0 ? <DeliveryFallback orderId={orderId} fee={shippingFee} onDone={() => navigation.goBack()} /> : null}
         </View>
       )}
     </Screen>

@@ -34,7 +34,25 @@ const txStatus = (tx) => {
 };
 const txType = (tx) => String(pick(tx, 'type') || '').toUpperCase();
 const txAmount = (tx) => Number(pick(tx, 'amount')) || 0;
-const signed = (tx) => `${txType(tx) === 'CREDIT' ? '+' : '-'}${money(txAmount(tx))}`;
+// A top-up counts once it is paid. A withdrawal leaves the balance as soon as it is requested.
+const moved = (tx) => {
+  const { tone } = txStatus(tx);
+  if (tone === 'danger') return false;
+  return txType(tx) !== 'CREDIT' || tone !== 'warning';
+};
+const signed = (tx) => `${moved(tx) ? (txType(tx) === 'CREDIT' ? '+' : '-') : ''}${money(txAmount(tx))}`;
+
+/** Asks the server how waiting top-ups ended. True when one of them changed. */
+const settleTopUps = async (list) => {
+  const waiting = list
+    .filter((tx) => txType(tx) === 'CREDIT' && txStatus(tx).tone === 'warning' && pick(tx, 'reference'))
+    .slice(0, 3);
+  const changed = await Promise.all(waiting.map((tx) => apiClient
+    .post('/wallet/verify', { reference: pick(tx, 'reference') }, { _silent: true })
+    .then(() => true)
+    .catch((error) => error.response?.data?.status === 'failed')));
+  return changed.some(Boolean);
+};
 
 export default function WalletScreen({ navigation }) {
   const { ui } = useTheme();
@@ -54,7 +72,7 @@ export default function WalletScreen({ navigation }) {
   // The same screen is a bottom tab and a page reached from the seller and driver homes.
   const isTab = navigation.getState?.()?.type === 'tab';
 
-  const fetchWalletData = useCallback(async () => {
+  const fetchWalletData = useCallback(async (settling = false) => {
     // Only decides whether to offer "Set a PIN"; the withdrawal itself checks the PIN on the server.
     apiClient.get('/wallet/status', { _silent: true })
       .then(({ data }) => setHasPin(pick(data, 'hasPin') !== false))
@@ -66,6 +84,7 @@ export default function WalletScreen({ navigation }) {
       const list = pick(data, 'transactions');
       setTransactions(Array.isArray(list) ? list : []);
       setFailed(false);
+      if (!settling && Array.isArray(list) && await settleTopUps(list)) await fetchWalletData(true);
     } catch (error) {
       console.error('Wallet fetch error:', error);
       setFailed(true);
@@ -87,7 +106,7 @@ export default function WalletScreen({ navigation }) {
     const total = (type) => transactions
       .filter((tx) => {
         const date = new Date(pick(tx, 'timestamp'));
-        return txType(tx) === type && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
+        return txType(tx) === type && moved(tx) && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
       })
       .reduce((sum, tx) => sum + txAmount(tx), 0);
     return { income: total('CREDIT'), expenses: total('DEBIT') };
@@ -195,11 +214,11 @@ export default function WalletScreen({ navigation }) {
                 <Row
                   key={pick(tx, 'id') || i}
                   icon={credit ? ArrowDownLeft : ArrowUpRight}
-                  tone={credit ? 'success' : 'neutral'}
+                  tone={credit && moved(tx) ? 'success' : 'neutral'}
                   title={pick(tx, 'description') || (credit ? 'Money in' : 'Money out')}
                   subtitle={`${dateTime(pick(tx, 'timestamp'))}${note}`}
                   value={showBalance ? signed(tx) : '••••'}
-                  valueColor={credit ? 'success' : 'ink'}
+                  valueColor={!moved(tx) ? 'inkSoft' : credit ? 'success' : 'ink'}
                   chevron={false}
                   onPress={() => setOpenTx(tx)}
                 />

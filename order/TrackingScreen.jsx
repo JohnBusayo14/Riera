@@ -16,7 +16,7 @@ import {
 } from '../components/ui';
 import { clock, money, orderRef, shortDate } from '../utils/format';
 import { getStatus } from '../utils/orderStatus';
-import { sellerDelivers } from '../utils/delivery';
+import { paidToFarmer, sellerDelivers } from '../utils/delivery';
 import { vehicleLabel } from '../utils/vehicles';
 
 // The API sends "InTransit" and older builds sent "In Transit"; compare without spaces or case.
@@ -53,6 +53,13 @@ const FARMER_HINTS = {
   confirmed: 'The farmer accepted. Call them to agree the delivery cost and day.',
   dispatched: 'The farmer is bringing your order. Confirm here once you have checked the goods.',
   arrived: 'Check the goods, then confirm so the farmer gets paid.',
+};
+
+/** The same, when delivery was paid in the app and the farmer arranged it. */
+const PAID_HINTS = {
+  accepted: 'The farmer is arranging your delivery. You pay nothing extra.',
+  confirmed: 'The farmer is arranging your delivery. You pay nothing extra.',
+  dispatched: 'Your order is on the way. Confirm here once you have checked the goods.',
 };
 
 const DRIVER_STEP = 2; // "Driver assigned" in STEPS
@@ -251,6 +258,7 @@ export default function TrackingScreen() {
   const isArrived = key === 'arrived' || key === 'delivered';
   const byFarmer = sellerDelivers(order);
   const driverPaid = Number(order.driverPayout) > 0;
+  const feePaid = paidToFarmer(order);
   // We cannot see the farmer's trip, so the buyer can confirm as soon as the goods are on the way.
   // The server also allows it when a driver forgot to mark the arrival.
   const canConfirm = order.canConfirm ?? (isArrived || (byFarmer && key === 'dispatched'));
@@ -281,7 +289,7 @@ export default function TrackingScreen() {
     >
       <Card tone="field" style={{ padding: space.xl }}>
         <Text variant="display" color="onField" accessibilityRole="header">{status.label}</Text>
-        <Text color="onFieldSoft" style={{ marginTop: space.xs }}>{(byFarmer && FARMER_HINTS[key]) || stage.hint}</Text>
+        <Text color="onFieldSoft" style={{ marginTop: space.xs }}>{(byFarmer && (feePaid ? PAID_HINTS[key] || FARMER_HINTS[key] : FARMER_HINTS[key])) || stage.hint}</Text>
         {key === 'cancelled' ? null : <RoadProgress onField progress={status.progress} style={{ marginTop: space.lg }} />}
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg }}>
           <MapPin size={17} color={ui.onField} style={{ marginTop: 3 }} />
@@ -311,10 +319,12 @@ export default function TrackingScreen() {
             <Row
               icon={Sprout}
               tone="field"
-              title={`${order.sellerName || 'The farmer'} delivers this order`}
-              subtitle="Agree the cost and day by phone. It is not part of what you paid here."
+              title={order.courierName ? `${order.courierName} delivers this order` : `${order.sellerName || 'The farmer'} delivers this order`}
+              subtitle={order.courierName
+                ? `Arranged by the farmer. ${order.courierPhone || ''}`
+                : feePaid ? 'You already paid for delivery here.' : 'Agree the cost and day by phone. It is not part of what you paid here.'}
               lines={3}
-              right={order.sellerPhone ? <IconButton icon={Phone} label="Call the farmer" size={44} onPress={() => Linking.openURL(`tel:${order.sellerPhone}`).catch(() => {})} /> : null}
+              right={(order.courierPhone || order.sellerPhone) ? <IconButton icon={Phone} label="Call about the delivery" size={44} onPress={() => Linking.openURL(`tel:${order.courierPhone || order.sellerPhone}`).catch(() => {})} /> : null}
             />
           </RowGroup>
         </Section>
@@ -345,7 +355,7 @@ export default function TrackingScreen() {
               `${item.quantity} x ${item.productName || item.product?.label || 'Product'}`,
               money((item.quantity || 0) * (item.priceAtPurchase || 0)),
             ]),
-            byFarmer ? ['Delivery', 'Agreed with the farmer'] : order.shippingFee != null && ['Delivery', money(order.shippingFee)],
+            byFarmer && !feePaid ? ['Delivery', 'Agreed with the farmer'] : order.shippingFee != null && ['Delivery', money(order.shippingFee)],
           ]}
         />
         <RowGroup style={{ marginTop: space.md }}>

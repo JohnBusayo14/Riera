@@ -719,7 +719,7 @@ export default function ProductDetailScreen({ product, onClose, onAddToCart }) {
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `Check out ${product.name} on AgroMove!`,
+        message: `Check out ${product.name} on RieRa!`,
       });
     } catch (error) {
       console.error(error);

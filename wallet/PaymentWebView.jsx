@@ -10,6 +10,7 @@ import { Button, EmptyState, IconTile, Screen, Text, space } from '../components
 
 const RESULT = {
   paid: { icon: CheckCircle2, title: 'Money added', body: (amount) => `${amount ? money(amount) : 'Your payment'} is in your wallet and ready to use.` },
+  failed: { icon: AlertCircle, title: 'Payment did not go through', body: () => 'Nothing was added to your wallet.' },
   pending: { icon: Clock, title: 'Payment is being confirmed', body: () => 'Your bank is still confirming it. Your balance updates on its own, so please do not pay again.' },
 };
 
@@ -17,7 +18,7 @@ const RESULT = {
 export default function PaymentWebView({ navigation, route }) {
   const { ui } = useTheme();
   const { url, reference, amount } = route.params || {};
-  const [phase, setPhase] = useState('paying'); // paying | checking | paid | pending
+  const [phase, setPhase] = useState('paying'); // paying | checking | paid | pending | failed
   const [confirmLeave, setConfirmLeave] = useState(false);
   const started = useRef(false);
 
@@ -28,13 +29,12 @@ export default function PaymentWebView({ navigation, route }) {
       await apiClient.post('/wallet/verify', { reference });
       setPhase('paid');
     } catch (error) {
-      console.error('Verification Error:', error);
-      setPhase('pending');
+      setPhase(error.response?.data?.status === 'failed' ? 'failed' : 'pending');
     }
   };
 
   const handleNavigationStateChange = ({ url: current = '' }) => {
-    const finished = current.includes('callback') || current.includes('checkout-success') || current.includes('status=success');
+    const finished = current.includes('/paystack/return') || current.includes('checkout-success') || current.includes('status=success');
     if (!finished || started.current) return;
     started.current = true; // The page reports several URL changes; confirm the payment once.
     setPhase('checking');
@@ -54,7 +54,7 @@ export default function PaymentWebView({ navigation, route }) {
     );
   }
 
-  if (phase === 'paid' || phase === 'pending') {
+  if (RESULT[phase]) {
     const { icon, title, body } = RESULT[phase];
     return (
       <Screen
@@ -67,7 +67,7 @@ export default function PaymentWebView({ navigation, route }) {
           </View>
         )}
       >
-        <IconTile icon={icon} tone="field" size={88} />
+        <IconTile icon={icon} tone={phase === 'failed' ? 'danger' : 'field'} size={88} />
         <Text variant="display" align="center" accessibilityRole="header" style={{ marginTop: space.xl }}>{title}</Text>
         <Text color="inkSoft" align="center" style={{ marginTop: space.sm, maxWidth: 320 }}>{body(amount)}</Text>
       </Screen>
@@ -86,6 +86,11 @@ export default function PaymentWebView({ navigation, route }) {
         source={{ uri: url }}
         onNavigationStateChange={handleNavigationStateChange}
         startInLoadingState
+        renderError={() => (
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', backgroundColor: ui.canvas }}>
+            <EmptyState icon={AlertCircle} title="The payment page didn't load" body="Check your connection. If you already paid, check the payment before trying again." action="Check my payment" onAction={verify} />
+          </View>
+        )}
         renderLoading={() => (
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: ui.canvas }}>
             <ActivityIndicator size="large" color={ui.link} />

@@ -51,7 +51,7 @@ export default function BankSelectorScreen({ navigation }) {
       ) : (
         <FlatList
           data={filteredBanks}
-          keyExtractor={(item) => String(item.code)}
+          keyExtractor={(item, index) => `${item.code}-${index}`}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           style={{ flex: 1 }}

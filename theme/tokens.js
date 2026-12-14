@@ -1,5 +1,5 @@
 /**
- * AgroMove design tokens.
+ * RieRa design tokens.
  *
  * The identity comes from what the product does: move produce by road.
  * Field green carries the brand, maize yellow is the road-marking accent, and
@@ -10,7 +10,7 @@
 
 /** Change the product name here; every screen reads it from this constant. */
 export const BRAND = {
-  name: 'AgroMove',
+  name: 'RieRa',
   tagline: 'From the farm gate to your door',
 };
 
