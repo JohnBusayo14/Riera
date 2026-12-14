@@ -8,6 +8,9 @@ import apiClient from './apiClient';
 // the first time it is made, so use a new name to change the sound.
 const CHANNEL = 'riera_alerts';
 
+// The doorbell is built into the RieRa app (app.json). Expo Go does not have it and shows an error when asked for it.
+export const ALERT_SOUND = isRunningInExpoGo() ? 'default' : 'doorbell.wav';
+
 let prepared = null;
 
 /** Makes the alert channel and asks for permission. Only asks once each time the app opens. */
@@ -19,7 +22,7 @@ export const prepareAlerts = () => {
           name: 'Orders and payments',
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          sound: 'doorbell.wav',
+          sound: ALERT_SOUND,
         });
       }
       await Notifications.requestPermissionsAsync();

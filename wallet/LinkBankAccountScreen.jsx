@@ -54,7 +54,6 @@ export default function LinkBankAccountScreen({ navigation, route }) {
         setVerified(true);
       } else setProblem(response.data.message || "These details don't match the bank's records.");
     } catch (error) {
-      console.error('Verification Error:', error.response?.data);
       setProblem(error.response?.data?.message || "We couldn't check the account. Make sure the bank and account number are right.");
     } finally {
       setVerifying(false);
@@ -76,7 +75,6 @@ export default function LinkBankAccountScreen({ navigation, route }) {
       });
       setDone(true);
     } catch (error) {
-      console.error('Linking Error:', error.response?.data);
       setProblem(error.response?.data?.message || "We couldn't link the account. Check your PIN and try again.");
     } finally {
       setLinking(false);

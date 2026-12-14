@@ -8,6 +8,7 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
+import { ALERT_SOUND } from '../services/pushService';
 import { useAuth } from '../auth/AuthContext';
 import { usePusherNotifications } from '../hooks/usePusherNotifications';
 import { Button, Card, EmptyState, IconButton, IconTile, Screen, SkeletonList, Text, radius, space } from '../components/ui';
@@ -88,7 +89,7 @@ usePusherNotifications(CurrentUser?.id, async (NewNoti) => {
       content: {
         title: FormattedNoti.title,
         body: FormattedNoti.message,
-        sound: 'doorbell.wav', // Ensure this is in assets and app.json
+        sound: ALERT_SOUND,
         data: { orderId: FormattedNoti.relatedOrderId },
       },
       trigger: null,

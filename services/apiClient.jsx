@@ -47,7 +47,9 @@ apiClient.interceptors.response.use(
 
     // Log the error for debugging
     if (!error.config?._silent) {
-      console.error(`❌ [API ERROR] ${status || 'Network'} | URL: ${url} | Msg: ${message}`);
+      // A 4xx is an answer that the screen shows to the person. console.error would cover it with a red page in development.
+      const log = status >= 400 && status < 500 ? console.log : console.error;
+      log(`❌ [API ERROR] ${status || 'Network'} | URL: ${url} | Msg: ${message}`);
     }
 
     // ─── 401 UNAUTHORIZED LOGIC ───────────────────────────────────────────
