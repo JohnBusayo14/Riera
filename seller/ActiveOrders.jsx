@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckCircle2, MapPinned, Phone, SearchX, WifiOff } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
-import { getStatus } from '../utils/orderStatus';
+import { getStatus, isUnpaid } from '../utils/orderStatus';
 import { money, orderRef, pick, timeAgo } from '../utils/format';
 import { sellerDelivers } from '../utils/delivery';
 import {
@@ -13,13 +13,15 @@ import {
 } from '../components/ui';
 
 const orderId = (order) => pick(order, 'orderId') || pick(order, 'id');
-const isNew = (order) => getStatus(pick(order, 'status')).progress < 0.2;
+const buyerPays = (order) => !!getStatus(pick(order, 'status')).buyerPays;
+const isNew = (order) => getStatus(pick(order, 'status')).progress < 0.2 && !buyerPays(order);
 const isMoving = (order) => getStatus(pick(order, 'status')).progress >= 0.6;
 
 const FILTERS = [
   { id: 'all', label: 'All', test: () => true },
   { id: 'new', label: 'New', test: isNew },
-  { id: 'send', label: 'To send', test: (o) => !isNew(o) && !isMoving(o) },
+  { id: 'pay', label: 'Waiting for payment', test: buyerPays },
+  { id: 'send', label: 'To send', test: (o) => !isNew(o) && !isMoving(o) && !buyerPays(o) },
   { id: 'road', label: 'On the road', test: isMoving },
 ];
 
@@ -31,7 +33,8 @@ const openInMaps = (address) => Linking.openURL(Platform.select({
 function OrderCard({ order, onOpen }) {
   const shipping = pick(order, 'shippingDetails') || {};
   const address = pick(shipping, 'address') || pick(order, 'deliveryAddress');
-  const customer = pick(shipping, 'customerName') || pick(order, 'receiverName') || 'Buyer';
+  const unpaid = isUnpaid(pick(order, 'status'));
+  const customer = unpaid ? 'New buyer' : pick(shipping, 'customerName') || pick(order, 'receiverName') || 'Buyer';
   const phone = pick(shipping, 'phone') || pick(shipping, 'receiverPhone') || pick(order, 'receiverPhone');
   const items = pick(order, 'items') || [];
   const contents = items.map((i) => `${pick(i, 'quantity')} x ${pick(i, 'productName')}`).join(', ');
@@ -52,8 +55,8 @@ function OrderCard({ order, onOpen }) {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: space.md, marginTop: space.sm }}>
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong" numberOfLines={1}>{customer}</Text>
-            {sellerDelivers(order) ? <Text variant="smallStrong">You deliver this one</Text> : null}
-            <Text variant="small" color="inkSoft" numberOfLines={2}>{address || 'No address given'}</Text>
+            {sellerDelivers(order) && !unpaid ? <Text variant="smallStrong">You deliver this one</Text> : null}
+            <Text variant="small" color="inkSoft" numberOfLines={2}>{unpaid ? 'You see their details once they pay' : address || 'No address given'}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text variant="bodyStrong">{money(pick(order, 'totalAmount'))}</Text>
@@ -63,7 +66,7 @@ function OrderCard({ order, onOpen }) {
       </Pressable>
       <TearLine />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-        <Button size="sm" variant={isNew(order) ? 'primary' : 'soft'} title={isNew(order) ? 'Review order' : 'Open order'} onPress={onOpen} style={{ flexGrow: 1 }} />
+        <Button size="sm" variant={isNew(order) ? 'primary' : 'soft'} title={isNew(order) ? (unpaid ? 'Set delivery price' : 'Review order') : 'Open order'} onPress={onOpen} style={{ flexGrow: 1 }} />
         {phone || address ? (
           <View style={{ flexDirection: 'row', flexGrow: 1, gap: space.sm }}>
             {phone ? <Button size="sm" variant="soft" icon={Phone} title="Call" onPress={() => Linking.openURL(`tel:${phone}`).catch(() => {})} style={{ flexGrow: 1 }} /> : null}
@@ -126,7 +129,7 @@ const ActiveOrders = () => {
           ) : orders.length ? (
             <EmptyState icon={SearchX} title="None at this stage" action="Show all orders" onAction={() => setFilter('all')} />
           ) : (
-            <EmptyState icon={CheckCircle2} title="You're all caught up" body="New orders show here as soon as a buyer pays." />
+            <EmptyState icon={CheckCircle2} title="You're all caught up" body="New orders show here as soon as a buyer places one." />
           )}
         />
       )}

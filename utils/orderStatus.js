@@ -1,5 +1,5 @@
 import {
-  Clock, CheckCircle2, Truck, PackageCheck, XCircle, AlertTriangle, Star, RotateCcw,
+  Clock, CheckCircle2, Truck, PackageCheck, XCircle, AlertTriangle, Star, RotateCcw, Wallet,
 } from 'lucide-react-native';
 
 /**
@@ -8,6 +8,9 @@ import {
  * than keeping their own colour switch.
  */
 const STATUS = {
+  // `unpaid`: the buyer has not paid, so the farmer cannot see who they are yet.
+  requested: { label: 'Awaiting seller', tone: 'warning', icon: Clock, progress: 0.06, unpaid: true },
+  awaitingpayment: { label: 'Awaiting payment', tone: 'warning', icon: Wallet, progress: 0.15, unpaid: true, buyerPays: true },
   pending: { label: 'Awaiting seller', tone: 'warning', icon: Clock, progress: 0.06 },
   processing: { label: 'Processing', tone: 'warning', icon: Clock, progress: 0.12 },
   accepted: { label: 'Accepted', tone: 'info', icon: CheckCircle2, progress: 0.28 },
@@ -33,5 +36,7 @@ export const getStatus = (raw) => {
   const key = String(raw || 'Pending').toLowerCase().replace(/[^a-z]/g, '');
   return STATUS[key] || { label: String(raw), tone: 'neutral', icon: Clock, progress: 0.1 };
 };
+
+export const isUnpaid = (raw) => !!getStatus(raw).unpaid;
 
 export const isActiveStatus = (raw) => !getStatus(raw).done;

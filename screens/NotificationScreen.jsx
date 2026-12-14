@@ -166,7 +166,8 @@ usePusherNotifications(CurrentUser?.id, async (NewNoti) => {
   const RenderItem = ({ item: Item }) => {
     const IsExpanded = ExpandedId === Item.id;
     const Role = (CurrentUser?.role || CurrentUser?.Role || '').toUpperCase();
-    const CanTrack = Item.relatedOrderId && Role !== 'DRIVER' && Role !== 'SELLER';
+    const IsSeller = Role === 'SELLER';
+    const CanTrack = Item.relatedOrderId && Role !== 'DRIVER';
     return (
       <Swipeable renderRightActions={() => renderRightActions(Item.id)} friction={2}>
         <Card>
@@ -190,7 +191,7 @@ usePusherNotifications(CurrentUser?.id, async (NewNoti) => {
           {IsExpanded ? (
             <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.md, marginLeft: 54 }}>
               {CanTrack ? (
-                <Button size="sm" title="Track order" icon={Truck} onPress={() => Navigation.navigate('TrackingScreen', { orderId: Item.relatedOrderId })} />
+                <Button size="sm" title={IsSeller ? 'Open order' : 'Track order'} icon={Truck} onPress={() => Navigation.navigate(IsSeller ? 'SellerOrderDetails' : 'TrackingScreen', { orderId: Item.relatedOrderId })} />
               ) : null}
               <Button size="sm" variant="danger" title="Delete" icon={Trash2} onPress={() => HandleDelete(Item.id)} />
             </View>

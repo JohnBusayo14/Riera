@@ -24,7 +24,11 @@ const QUESTIONS = [
   },
   {
     question: 'How is delivery priced?',
-    answer: 'We use the weight of your goods and the distance by road from the farm to you. You see the full price before you pay. You can also ask the farmer to deliver. Then you agree the cost with them and pay them directly.',
+    answer: 'The farmer sets the delivery price when they accept your order. We suggest a fair price to them from the weight and the distance by road.',
+  },
+  {
+    question: 'When do I pay for my order?',
+    answer: 'After the farmer accepts it and sets the delivery price. You see the full total first, and you can cancel without paying. We hold your money until you tell us the goods were delivered.',
   },
 ];
 

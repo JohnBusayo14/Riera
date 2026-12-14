@@ -11,7 +11,8 @@ import {
   Button, Card, EmptyState, IconButton, KeyValue, Notice, RouteStops, Screen, Section, StatusPill, Text, space,
 } from '../components/ui';
 import { dateTime, money, orderRef, shortDate } from '../utils/format';
-import { paidToFarmer, sellerDelivers } from '../utils/delivery';
+import { deliveryCost } from '../utils/delivery';
+import { isUnpaid } from '../utils/orderStatus';
 import { emailSupport } from '../settings/support';
 
 export default function OrderDetailsScreen() {
@@ -22,6 +23,7 @@ export default function OrderDetailsScreen() {
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   const Order = Route.params?.order;
+  const Unpaid = isUnpaid(Order?.status);
 
   const handleCancelOrder = async () => {
     try {
@@ -29,7 +31,7 @@ export default function OrderDetailsScreen() {
       await apiClient.post(`/orders/${Order.id}/cancel`);
       setConfirmCancel(false);
       Navigation.goBack();
-      Toast.show({ type: 'success', text1: 'Order cancelled', text2: 'Your money is back in your wallet.' });
+      Toast.show({ type: 'success', text1: 'Order cancelled', text2: Unpaid ? 'You were not charged.' : 'Your money is back in your wallet.' });
     } catch (error) {
       setConfirmCancel(false);
       Toast.show({ type: 'error', text1: "We couldn't cancel this order", text2: error.response?.data?.message || 'Check your connection and try again.' });
@@ -56,7 +58,7 @@ export default function OrderDetailsScreen() {
   const Shipping = Order.shippingFee == null ? null : Number(Order.shippingFee);
   const ItemsTotal = Items.reduce((sum, i) => sum + (i.priceAtPurchase || 0) * (i.quantity || 0), 0);
   const Discount = Shipping != null && ItemsTotal > 0 ? ItemsTotal + Shipping - Cost : 0;
-  const CanCancel = ['PENDING', 'ACCEPTED', 'CONFIRMED', 'PROCESSING'].includes(RawStatus);
+  const CanCancel = ['REQUESTED', 'AWAITINGPAYMENT', 'PENDING', 'ACCEPTED', 'CONFIRMED', 'PROCESSING'].includes(RawStatus);
 
   return (
     <Screen
@@ -98,11 +100,11 @@ export default function OrderDetailsScreen() {
 
       <Section title="Payment">
         <PriceSummary
-          totalLabel="Total paid"
+          totalLabel={RawStatus === 'REQUESTED' ? 'Total before delivery' : Unpaid ? 'Total to pay' : 'Total'}
           total={Cost}
           lines={[
             ...Items.map((i) => [`${i.quantity} x ${i.productName || i.product?.label || 'Product'}`, money((i.priceAtPurchase || 0) * (i.quantity || 0))]),
-            Shipping != null && ['Delivery', sellerDelivers(Order) && !paidToFarmer(Order) ? 'Agreed with the farmer' : money(Shipping)],
+            Shipping != null && ['Delivery', deliveryCost(Order)],
             Discount > 0.01 && ['Discount', money(-Discount), 'success'],
           ]}
         />
@@ -111,7 +113,7 @@ export default function OrderDetailsScreen() {
       {CanCancel ? (
         <View style={{ marginTop: space.xxl }}>
           <Button title="Cancel this order" variant="danger" onPress={() => setConfirmCancel(true)} />
-          <Text variant="small" color="inkSoft" align="center" style={{ marginTop: space.sm }}>Your money goes back to your wallet.</Text>
+          <Text variant="small" color="inkSoft" align="center" style={{ marginTop: space.sm }}>{Unpaid ? 'You have not paid anything, so there is nothing to refund.' : 'Your money goes back to your wallet.'}</Text>
         </View>
       ) : null}
 
@@ -120,7 +122,7 @@ export default function OrderDetailsScreen() {
         onClose={() => setConfirmCancel(false)}
         type="warning"
         title="Cancel this order?"
-        message="We will put your money back in your wallet."
+        message={Unpaid ? 'We will tell the farmer. You have not been charged.' : 'We will put your money back in your wallet.'}
         buttons={[
           { text: 'Keep it', style: 'cancel', disabled: isCancelling },
           { text: 'Cancel order', style: 'destructive', loading: isCancelling, autoClose: false, onPress: handleCancelOrder },

@@ -88,7 +88,6 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
     if (ActiveStep === 1 && !FormData.latitude) LocateTypedAddress(FormData.dropoff);
     setActiveStep((s) => Math.min(3, s + 1));
   };
-const handleTopUp = (shortfall) => navigation.navigate('AddFunds', { amount: shortfall });
   const HandlePrevStep = () => {
     if (ActiveStep > 1) setActiveStep(ActiveStep - 1);
     else if (onBack) onBack();
@@ -114,7 +113,6 @@ const handleTopUp = (shortfall) => navigation.navigate('AddFunds', { amount: sho
       form={FormData}
       cartData={cartData}
       navigation={navigation}
-      onTopUp={handleTopUp}
       activeStep={ActiveStep}
       onBack={HandlePrevStep}
       onEdit={() => setActiveStep(1)}

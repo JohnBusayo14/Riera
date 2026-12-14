@@ -3,17 +3,18 @@ import { Linking, Platform, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 import {
-  AlertTriangle, CheckCircle2, MapPinned, PackageCheck, Phone, Search, Star, Truck, User, WifiOff,
+  AlertTriangle, CheckCircle2, Clock, Lock, MapPinned, PackageCheck, Phone, Search, Star, Truck, User, WifiOff,
 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
 import ProfessionalModal from '../components/ProfessionalModal';
 import RatingInput from '../components/RatingInput';
-import { getStatus } from '../utils/orderStatus';
+import { getStatus, isUnpaid } from '../utils/orderStatus';
 import { money, orderRef, pick } from '../utils/format';
 import { paidToFarmer, sellerDelivers } from '../utils/delivery';
 import { getValidUri } from '../utils/helpers';
 import DeliveryFallback from './components/DeliveryFallback';
+import DeliveryPriceSheet from './components/DeliveryPriceSheet';
 import {
   BigFigure, Button, Card, EmptyState, IconButton, KeyValue, Notice, Photo, RoadProgress, Row, RowGroup, Screen, Section, Sheet,
   SkeletonList, StatusPill, TearLine, Text, space,
@@ -23,6 +24,7 @@ const COMMISSION = 0.05;
 
 // Keys match statusKey(). A finished order stops asking the server.
 const POLL_MS = {
+  requested: 8000, awaitingpayment: 5000,
   pending: 5000, accepted: 6000, confirmed: 6000, assigned: 5000, dispatched: 5000, shipped: 5000, intransit: 5000,
   arrived: 4000, delivered: 4000, awaitingsellerrating: 4000, disputed: 10000,
 };
@@ -30,8 +32,10 @@ const statusKey = (status) => String(status || 'Pending').toLowerCase().replace(
 
 /** What the seller should do or expect at each stage. */
 const guidance = (key, hasDriver, payout, selfDeliver, feePaid) => {
+  if (key === 'requested') return { tone: 'warning', icon: PackageCheck, title: 'New order, waiting for you', body: 'Check you have the stock, then set the delivery price to accept it. The buyer pays after that.' };
+  if (key === 'awaitingpayment') return { tone: 'info', icon: Clock, title: 'Waiting for the buyer to pay', body: 'Do not send anything yet. We will tell you when they have paid.' };
   if (selfDeliver && feePaid) {
-    if (['accepted', 'confirmed', 'processing'].includes(key)) return { tone: 'info', icon: Truck, title: 'You arrange this delivery', body: 'Mark it as sent when the goods leave. The delivery fee is paid to you with the goods.' };
+    if (['accepted', 'confirmed', 'processing'].includes(key)) return { tone: 'info', icon: Truck, title: 'You arrange this delivery', body: 'Mark it as sent when the goods leave. You are paid once the buyer confirms they have them.' };
     if (key === 'dispatched') return { tone: 'info', icon: Truck, title: 'On its way', body: 'Mark it as delivered when the buyer has the goods.' };
   } else if (selfDeliver) {
     if (key === 'pending') return { tone: 'warning', icon: Truck, title: 'The buyer wants you to deliver', body: 'Call them to agree the delivery cost and day. Accept only if you can bring the goods yourself.' };
@@ -52,6 +56,15 @@ const guidance = (key, hasDriver, payout, selfDeliver, feePaid) => {
   return null;
 };
 
+/** One sentence under the bill about what the buyer pays or paid. */
+const paymentNote = (key, total, fee, agreedOutside) => {
+  if (key === 'requested') return `The buyer pays ${money(total)} for the goods, plus the delivery price you set.`;
+  const delivery = fee > 0 ? `including ${money(fee)} for delivery` : 'with free delivery';
+  if (key === 'awaitingpayment') return `The buyer is asked for ${money(total)}, ${delivery}.${fee > 0 ? ' The delivery money goes to whoever delivers, less our 5%.' : ''}`;
+  if (agreedOutside) return `The buyer paid ${money(total)} for the goods. Your delivery cost is not included, so agree it with them directly.`;
+  return `The buyer paid ${money(total)}, ${delivery}.`;
+};
+
 export default function SellerOrderDetails({ route, navigation }) {
   const { ui } = useTheme();
   const orderId = route.params?.orderId || route.params?.id;
@@ -64,10 +77,13 @@ export default function SellerOrderDetails({ route, navigation }) {
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [showRating, setShowRating] = useState(false);
+  const [showPrice, setShowPrice] = useState(false);
+  const [tip, setTip] = useState(null); // distance, weight, area and a suggested delivery price
   const intervalRef = useRef(null);
 
   const status = pick(order, 'status') || 'Pending';
   const key = statusKey(status);
+  const unpaid = !!order && isUnpaid(status);
 
   const fetchOrder = useCallback(async () => {
     if (!orderId) { setLoading(false); return; }
@@ -83,6 +99,11 @@ export default function SellerOrderDetails({ route, navigation }) {
   }, [orderId]);
 
   useFocusEffect(useCallback(() => { fetchOrder(); }, [fetchOrder]));
+
+  // Without it the farmer can still type a price, so a failure stays quiet.
+  useEffect(() => {
+    if (unpaid) apiClient.get(`/orders/${orderId}/delivery-price`).then((res) => setTip(res.data)).catch(() => {});
+  }, [unpaid, orderId]);
 
   // Keeps the page current while it is open. Leaving it stops the timer.
   const interval = order ? POLL_MS[key] : null;
@@ -111,6 +132,10 @@ export default function SellerOrderDetails({ route, navigation }) {
   };
 
   const handleAccept = () => send('accept', () => apiClient.post(`/seller/orders/${orderId}/action`, { action: 'confirm' }), 'Order accepted', "We couldn't accept the order");
+  const handlePrice = async (deliveryPrice) => {
+    const ok = await send('price', () => apiClient.post(`/seller/orders/${orderId}/action`, { action: 'confirm', deliveryPrice }), 'Price sent to the buyer', "We couldn't send the price");
+    if (ok) setShowPrice(false);
+  };
   const handleDecline = async () => {
     await send('decline', () => apiClient.post(`/seller/orders/${orderId}/action`, { action: 'cancel' }), 'Order declined', "We couldn't decline the order");
     setConfirmDecline(false);
@@ -164,7 +189,12 @@ export default function SellerOrderDetails({ route, navigation }) {
     default: `geo:0,0?q=${encodeURIComponent(address)}`,
   })).catch(() => {});
 
-  const footer = key === 'pending' ? (
+  const footer = unpaid ? (
+    <View style={{ flexDirection: 'row', gap: space.md }}>
+      <Button title="Decline" variant="danger" disabled={!!processing} onPress={() => setConfirmDecline(true)} />
+      <Button title={key === 'requested' ? 'Set delivery price' : 'Change price'} grow variant={key === 'requested' ? 'primary' : 'soft'} disabled={!!processing} onPress={() => setShowPrice(true)} />
+    </View>
+  ) : key === 'pending' ? (
     <View style={{ flexDirection: 'row', gap: space.md }}>
       <Button title="Decline" variant="danger" disabled={!!processing} onPress={() => setConfirmDecline(true)} />
       <Button title="Accept order" grow loading={processing === 'accept'} disabled={!!processing} onPress={handleAccept} />
@@ -187,7 +217,8 @@ export default function SellerOrderDetails({ route, navigation }) {
       footer={footer}
     >
       <Card tone="field">
-        <BigFigure label="You earn" value={money(payout)} align="flex-start" right={<StatusPill status={status} />} />
+        <View style={{ flexDirection: 'row', marginBottom: space.sm }}><StatusPill status={status} /></View>
+        <BigFigure label="You earn" value={money(payout)} align="flex-start" />
         {getStatus(status).progress > 0 ? <RoadProgress onField progress={getStatus(status).progress} style={{ marginTop: space.lg }} /> : null}
       </Card>
 
@@ -213,15 +244,28 @@ export default function SellerOrderDetails({ route, navigation }) {
       </Section>
 
       <Section title="Deliver to">
-        <RowGroup>
-          <Row
-            icon={User}
-            title={receiverName}
-            subtitle={receiverPhone || 'No phone number'}
-            right={receiverPhone ? <IconButton icon={Phone} label={`Call ${receiverName}`} size={44} onPress={() => Linking.openURL(`tel:${receiverPhone}`).catch(() => {})} /> : null}
-          />
-          {address ? <Row icon={MapPinned} title={address} subtitle="Open in maps" onPress={openMap} /> : null}
-        </RowGroup>
+        {unpaid ? (
+          <RowGroup>
+            {tip?.area || tip?.distanceKm ? (
+              <Row
+                icon={MapPinned}
+                title={tip.area || `${tip.distanceKm} km away`}
+                subtitle={[tip.area && tip.distanceKm && `${tip.distanceKm} km by road`, Number(tip.weightKg) > 0 && `${tip.weightKg} kg to carry`].filter(Boolean).join(' · ')}
+              />
+            ) : null}
+            <Row icon={Lock} title="Buyer details are hidden" subtitle="You see their name, phone and address once they pay." />
+          </RowGroup>
+        ) : (
+          <RowGroup>
+            <Row
+              icon={User}
+              title={receiverName}
+              subtitle={receiverPhone || 'No phone number'}
+              right={receiverPhone ? <IconButton icon={Phone} label={`Call ${receiverName}`} size={44} onPress={() => Linking.openURL(`tel:${receiverPhone}`).catch(() => {})} /> : null}
+            />
+            {address ? <Row icon={MapPinned} title={address} subtitle="Open in maps" onPress={openMap} /> : null}
+          </RowGroup>
+        )}
       </Section>
 
       {hasDriver || driverName ? (
@@ -234,10 +278,10 @@ export default function SellerOrderDetails({ route, navigation }) {
 
       {canRearrange && !selfDeliver ? <DeliveryFallback orderId={orderId} fee={shippingFee} onDone={fetchOrder} /> : null}
 
-      {selfDeliver && feePaid ? (
+      {selfDeliver && feePaid && !unpaid ? (
         <Section title="Delivery">
           <RowGroup>
-            <Row icon={Truck} tone="field" title={pick(order, 'courierName') || 'You are delivering'} subtitle={pick(order, 'courierPhone') || `${money(shippingFee)} delivery fee`} />
+            <Row icon={Truck} tone="field" title={pick(order, 'courierName') || 'You are delivering'} subtitle={pick(order, 'courierPhone') || (shippingFee > 0 ? `${money(shippingFee)} delivery fee` : 'Free delivery')} />
             {canRearrange ? (
               <Row
                 icon={Search}
@@ -252,14 +296,12 @@ export default function SellerOrderDetails({ route, navigation }) {
       <Section title="Your payment">
         <Card>
           <KeyValue label="Goods" value={money(itemsTotal)} />
-          {feePaid ? <KeyValue label="Delivery" value={money(shippingFee)} /> : null}
+          {feePaid && shippingFee > 0 ? <KeyValue label="Delivery" value={money(shippingFee)} /> : null}
           <KeyValue label="Our fee (5%)" value={money(-commission)} />
           <TearLine />
           <KeyValue strong label="You earn" value={money(payout)} />
           <Text variant="small" color="inkSoft" style={{ marginTop: space.xs }}>
-            {selfDeliver && !feePaid
-              ? `The buyer paid ${money(total)} for the goods. Your delivery cost is not included, so agree it with them directly.`
-              : `The buyer paid ${money(total)}, including ${money(shippingFee)} for delivery.`}
+            {paymentNote(key, total, shippingFee, selfDeliver && !feePaid)}
           </Text>
         </Card>
       </Section>
@@ -269,11 +311,21 @@ export default function SellerOrderDetails({ route, navigation }) {
         onClose={() => setConfirmDecline(false)}
         type="warning"
         title="Decline this order?"
-        message={`${receiverName} gets their money back straight away. You can't undo this.`}
+        message={unpaid ? "We tell the buyer. They have not paid, so there is nothing to refund. You can't undo this." : `${receiverName} gets their money back straight away. You can't undo this.`}
         buttons={[
           { text: 'Keep order', style: 'cancel', disabled: !!processing },
           { text: 'Decline', style: 'destructive', loading: processing === 'decline', autoClose: false, onPress: handleDecline },
         ]}
+      />
+
+      <DeliveryPriceSheet
+        visible={showPrice && unpaid}
+        onClose={() => setShowPrice(false)}
+        goods={total - shippingFee}
+        current={key === 'awaitingpayment' ? shippingFee : null}
+        tip={tip}
+        saving={processing === 'price'}
+        onSend={handlePrice}
       />
 
       <Sheet

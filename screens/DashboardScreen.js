@@ -153,7 +153,9 @@ export default function DashboardScreen() {
 
   const firstName = pick(user, 'name')?.split(' ')[0] || 'there';
   const active = orders.filter((o) => isActiveStatus(pick(o, 'status')));
-  const current = active[0];
+  // An order that waits for the buyer's money comes first.
+  const current = active.find((o) => getStatus(pick(o, 'status')).buyerPays) || active[0];
+  const mustPay = !!getStatus(pick(current, 'status')).buyerPays;
   const recent = orders.filter((o) => o !== current).slice(0, 3);
   const openOrder = (item) => nav.navigate('TrackingScreen', { order: item });
 
@@ -180,7 +182,7 @@ export default function DashboardScreen() {
 
       {current ? (
         <Section
-          title={getStatus(pick(current, 'status')).progress > 0.5 ? 'On its way to you' : 'Your latest order'}
+          title={mustPay ? 'Ready for you to pay' : getStatus(pick(current, 'status')).progress > 0.5 ? 'On its way to you' : 'Your latest order'}
           action={active.length > 1 ? `All ${active.length} active` : undefined}
           onAction={() => nav.navigate('Orders')}
         >
@@ -192,6 +194,7 @@ export default function DashboardScreen() {
             <RoadProgress progress={getStatus(pick(current, 'status')).progress} style={{ marginVertical: space.md }} />
             <Text variant="label" color="inkSoft">Deliver to</Text>
             <Text variant="bodyStrong" numberOfLines={1}>{pick(current, 'deliveryAddress') || 'Address not set'}</Text>
+            {mustPay ? <Text variant="smallStrong" color="link" style={{ marginTop: space.md }}>{`Check the delivery price and pay ${money(pick(current, 'totalAmount'))}`}</Text> : null}
           </Card>
         </Section>
       ) : null}

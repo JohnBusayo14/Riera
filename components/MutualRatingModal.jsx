@@ -59,13 +59,13 @@ export default function MutualRatingModal({
       onClose={() => { handleReset(); onClose(); }}
       title={onSeller ? 'Rate the farmer' : 'Rate the driver'}
       footer={!rateDriver ? (
-        <Button title="Confirm and pay" disabled={sellerRating === 0} loading={loading} onPress={handleSubmit} />
+        <Button title="Confirm delivery" disabled={sellerRating === 0} loading={loading} onPress={handleSubmit} />
       ) : onSeller ? (
         <Button title="Next: the driver" iconRight={ArrowRight} disabled={sellerRating === 0} onPress={handleNext} />
       ) : (
         <View style={{ flexDirection: 'row', gap: space.md }}>
           <Button title="Back" variant="soft" onPress={handleBack} />
-          <Button grow title="Confirm and pay" disabled={driverRating === 0} loading={loading} onPress={handleSubmit} />
+          <Button grow title="Confirm delivery" disabled={driverRating === 0} loading={loading} onPress={handleSubmit} />
         </View>
       )}
     >
@@ -78,7 +78,7 @@ export default function MutualRatingModal({
       ) : (
         <>
           <RatingInput key="driver" rating={driverRating} onRating={setDriverRating} review={driverReview} onReview={setDriverReview} placeholder="Timing, care, communication" />
-          <Text variant="small" color="inkSoft">The driver is paid now. The farmer is paid once they rate you.</Text>
+          <Text variant="small" color="inkSoft">When you confirm, we pay the farmer and the driver.</Text>
         </>
       )}
     </Sheet>

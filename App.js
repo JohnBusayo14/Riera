@@ -43,6 +43,7 @@ const openFromAlert = (response, user) => {
   const orderId = content.data?.orderId || trigger?.remoteMessage?.data?.orderId;
   const role = (user.role || user.Role || '').toUpperCase();
   if (orderId && role === 'BUYER') navigationRef.navigate('TrackingScreen', { orderId });
+  else if (orderId && role === 'SELLER') navigationRef.navigate('SellerOrderDetails', { orderId });
   else navigationRef.dispatch(StackActions.popTo('DrawerRoot', { screen: 'Notifications' }));
 };
 

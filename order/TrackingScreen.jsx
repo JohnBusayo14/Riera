@@ -2,9 +2,11 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Linking, View } from 'react-native';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
-  AlertOctagon, Check, CheckCircle2, Clock, FileText, MapPin, Phone, Sprout, Truck, WifiOff,
+  AlertOctagon, Check, CheckCircle2, Clock, FileText, MapPin, Phone, Plus, ShieldCheck, Sprout, Truck, Wallet, WifiOff,
 } from 'lucide-react-native';
+import Toast from 'react-native-toast-message';
 import apiClient from '../services/apiClient';
+import { walletApi } from '../api/walletApi';
 import { useTheme } from '../context/ThemeContext';
 import ProfessionalModal from '../components/ProfessionalModal';
 import MutualRatingModal from '../components/MutualRatingModal';
@@ -15,34 +17,36 @@ import {
   Text, space,
 } from '../components/ui';
 import { clock, money, orderRef, shortDate } from '../utils/format';
-import { getStatus } from '../utils/orderStatus';
-import { paidToFarmer, sellerDelivers } from '../utils/delivery';
+import { getStatus, isUnpaid } from '../utils/orderStatus';
+import { deliveryCost, paidToFarmer, sellerDelivers } from '../utils/delivery';
 import { vehicleLabel } from '../utils/vehicles';
 
 // The API sends "InTransit" and older builds sent "In Transit"; compare without spaces or case.
 const keyOf = (status) => String(status || 'Pending').toLowerCase().replace(/[^a-z]/g, '');
 
-const ON_ROAD = { poll: 5000, step: 3, hint: 'The driver has your order and is heading to you.' };
-const AT_DOOR = { poll: 4000, step: 4, hint: 'Check the goods, then confirm so everyone gets paid.' };
-const DONE = { poll: null, step: 5, hint: 'All payments are released. Thank you.' };
+const ON_ROAD = { poll: 5000, step: 'road', hint: 'The driver has your order and is heading to you.' };
+const AT_DOOR = { poll: 4000, step: 'arrived', hint: 'Check the goods, then tap Delivered so everyone gets paid.' };
+const DONE = { poll: null, step: 'completed', hint: 'All payments are released. Thank you.' };
 
 /** How often to refresh, which timeline step is current, and what to tell the buyer. */
 const STAGES = {
-  pending: { poll: 8000, step: 0, hint: 'Waiting for the farmer to accept.' },
-  accepted: { poll: 8000, step: 1, hint: 'The farmer accepted and is getting it ready.' },
-  confirmed: { poll: 8000, step: 1, hint: 'The farmer accepted and is getting it ready.' },
-  processing: { poll: 6000, step: 1, hint: 'The farmer is getting it ready.' },
-  assigned: { poll: 6000, step: 2, hint: 'A driver is on the way to collect it.' },
+  requested: { poll: 8000, step: 'placed', hint: 'Waiting for the farmer to accept and set the delivery price. You have not paid anything yet.' },
+  awaitingpayment: { poll: 8000, step: 'accepted', hint: 'The farmer accepted. Check the delivery price and pay to go ahead.' },
+  pending: { poll: 8000, step: 'placed', hint: 'Waiting for the farmer to accept.' },
+  accepted: { poll: 8000, step: 'paid', hint: 'The farmer is getting it ready.' },
+  confirmed: { poll: 8000, step: 'paid', hint: 'The farmer is getting it ready.' },
+  processing: { poll: 6000, step: 'paid', hint: 'The farmer is getting it ready.' },
+  assigned: { poll: 6000, step: 'driver', hint: 'A driver is on the way to collect it.' },
   dispatched: ON_ROAD,
   shipped: ON_ROAD,
   intransit: ON_ROAD,
   arrived: AT_DOOR,
   delivered: AT_DOOR,
-  awaitingsellerrating: { poll: 7000, step: 5, hint: 'Waiting for the farmer to finish their side.' },
-  disputed: { poll: 12000, step: 4, hint: 'Our support team is looking into it.' },
+  awaitingsellerrating: { poll: 7000, step: 'completed', hint: 'Waiting for the farmer to finish their side.' },
+  disputed: { poll: 12000, step: 'arrived', hint: 'Our support team is looking into it.' },
   completed: DONE,
   settled: DONE,
-  cancelled: { poll: null, step: -1, hint: 'This order was cancelled.' },
+  cancelled: { poll: null, step: null, hint: 'This order was cancelled.' },
 };
 const stageOf = (status) => STAGES[keyOf(status)] || STAGES.pending;
 
@@ -51,36 +55,38 @@ const FARMER_HINTS = {
   pending: 'Waiting for the farmer to accept.',
   accepted: 'The farmer accepted. Call them to agree the delivery cost and day.',
   confirmed: 'The farmer accepted. Call them to agree the delivery cost and day.',
-  dispatched: 'The farmer is bringing your order. Confirm here once you have checked the goods.',
-  arrived: 'Check the goods, then confirm so the farmer gets paid.',
+  dispatched: 'The farmer is bringing your order. Tap Delivered once you have checked the goods.',
+  arrived: 'Check the goods, then tap Delivered so the farmer gets paid.',
 };
 
 /** The same, when delivery was paid in the app and the farmer arranged it. */
 const PAID_HINTS = {
   accepted: 'The farmer is arranging your delivery. You pay nothing extra.',
   confirmed: 'The farmer is arranging your delivery. You pay nothing extra.',
-  dispatched: 'Your order is on the way. Confirm here once you have checked the goods.',
+  dispatched: 'Your order is on the way. Tap Delivered once you have checked the goods.',
 };
 
-const DRIVER_STEP = 2; // "Driver assigned" in STEPS
 const STEPS = [
-  ['Order placed', (o) => o.createdAt],
-  ['Accepted by the farmer', (o) => o.acceptedAt || o.confirmedAt],
-  ['Driver assigned', (o) => o.assignedAt],
-  ['On the road', (o) => o.dispatchedAt || o.shippedAt],
-  ['Arrived', (o) => o.arrivedAt || o.deliveredAt],
-  ['Completed', (o) => o.completedAt || o.settledAt],
+  { id: 'placed', label: 'Order placed', timeOf: (o) => o.createdAt },
+  { id: 'accepted', label: 'Accepted by the farmer', timeOf: (o) => o.acceptedAt || o.confirmedAt },
+  // Older orders were paid when they were placed, so they have no separate step for it.
+  { id: 'paid', label: 'Paid by you', timeOf: (o) => o.paidAt, hidden: (o) => !isUnpaid(o.status) && (!o.paidAt || o.paidAt === o.createdAt) },
+  // No driver is assigned when the farmer delivers.
+  { id: 'driver', label: 'Driver assigned', timeOf: (o) => o.assignedAt, hidden: sellerDelivers },
+  { id: 'road', label: 'On the road', timeOf: (o) => o.dispatchedAt || o.shippedAt },
+  { id: 'arrived', label: 'Arrived', timeOf: (o) => o.arrivedAt || o.deliveredAt },
+  { id: 'completed', label: 'Completed', timeOf: (o) => o.completedAt || o.settledAt },
 ];
 
-function Timeline({ order, step: rawStep, finished }) {
+function Timeline({ order, step: stepId, finished }) {
   const { ui } = useTheme();
-  // No driver is assigned when the farmer delivers, so that step is left out.
-  const noDriver = sellerDelivers(order);
-  const steps = noDriver ? STEPS.filter((_, i) => i !== DRIVER_STEP) : STEPS;
-  const step = noDriver && rawStep >= DRIVER_STEP ? rawStep - 1 : rawStep;
+  const steps = STEPS.filter((s) => !s.hidden?.(order));
+  // When the current step is left out, the one before it is current.
+  const reached = STEPS.slice(0, STEPS.findIndex((s) => s.id === stepId) + 1);
+  const step = steps.filter((s) => reached.includes(s)).length - 1;
   return (
     <Card>
-      {steps.map(([label, timeOf], i) => {
+      {steps.map(({ label, timeOf }, i) => {
         const done = i < step || (finished && i === step);
         const current = i === step && !finished;
         const last = i === steps.length - 1;
@@ -145,6 +151,8 @@ export default function TrackingScreen() {
   const [disputeLoading,   setDisputeLoading]   = useState(false);
 
   const [loadFailed,       setLoadFailed]       = useState(false);
+  const [balance,          setBalance]          = useState(null); // null until we know it
+  const [paying,           setPaying]           = useState(false);
   const intervalRef = useRef(null);
 
   const orderId = order?.id || route.params?.orderId || route.params?.order?.id;
@@ -189,7 +197,33 @@ export default function TrackingScreen() {
 
   useEffect(() => { if (order?.status) startPolling(order.status); }, [order?.status, startPolling]);
 
-  // Pulse animation
+  // Runs on focus too, so the balance is right after coming back from a top-up.
+  const mustPay = keyOf(order?.status) === 'awaitingpayment';
+  useFocusEffect(useCallback(() => {
+    if (!mustPay) return;
+    walletApi.getBalance()
+      .then((res) => setBalance(Number(res?.Balance ?? res?.balance ?? res) || 0))
+      .catch(() => setBalance(null));
+  }, [mustPay]));
+
+  const handlePay = async () => {
+    setPaying(true);
+    try {
+      // The server takes exactly this amount, or nothing when the farmer has just changed the price.
+      await apiClient.post(`/orders/${orderId}/pay`, { total: Number(order.totalAmount) });
+      Toast.show({ type: 'success', text1: 'Payment received', text2: 'We hold your money until you have the goods.' });
+    } catch (error) {
+      const changed = error.response?.status === 409;
+      Toast.show({
+        type: 'error',
+        text1: changed ? 'The price has changed' : "We couldn't take the payment",
+        text2: changed ? 'You were not charged. Check the new total and pay again.' : error.response?.data?.message || 'Check your connection. If the order still asks you to pay, try again.',
+      });
+    } finally {
+      await fetchOrderDetails(true);
+      setPaying(false);
+    }
+  };
 
   // ─── Handlers ─────────────────────────────────────────────────────────────
   const handleSubmitRatings = async (ratingsData) => {
@@ -273,6 +307,34 @@ export default function TrackingScreen() {
   const finished = stage === DONE;
   const driverName = order.driverName || order.driver?.name;
 
+  const unpaid = isUnpaid(currentStatus);
+  const total = Number(order.totalAmount) || 0;
+  const shortBy = mustPay && balance != null ? Math.max(0, total - balance) : 0;
+  const goodsTotal = (order.items || []).reduce((sum, i) => sum + (i.quantity || 0) * (i.priceAtPurchase || 0), 0);
+  const discount = goodsTotal + (Number(order.shippingFee) || 0) - total;
+
+  const summary = (
+    <Section title={mustPay ? 'What you pay' : 'What you ordered'}>
+      <PriceSummary
+        totalLabel={mustPay ? 'Total to pay' : unpaid ? 'Total before delivery' : 'Total'}
+        total={total}
+        balance={mustPay ? balance : undefined}
+        lines={[
+          ...(order.items || []).map((item) => [
+            `${item.quantity} x ${item.productName || item.product?.label || 'Product'}`,
+            money((item.quantity || 0) * (item.priceAtPurchase || 0)),
+          ]),
+          order.shippingFee != null && ['Delivery', deliveryCost(order)],
+          order.shippingFee != null && goodsTotal > 0 && discount > 0.01 && ['Discount', money(-discount), 'success'],
+        ]}
+      />
+      {mustPay ? <Notice tone="success" icon={ShieldCheck} style={{ marginTop: space.md }}>We hold your money safely. The farmer gets it only after you tell us the goods were delivered.</Notice> : null}
+      <RowGroup style={{ marginTop: space.md }}>
+        <Row icon={FileText} title="Full order details" subtitle="Receiver, payment and cancelling" onPress={() => navigation.navigate('BuyerOrderDetails', { order })} />
+      </RowGroup>
+    </Section>
+  );
+
   return (
     <Screen
       title="Track order"
@@ -280,16 +342,20 @@ export default function TrackingScreen() {
       right={isPolling ? <Pill label="Live" tone="success" style={{ alignSelf: 'center' }} /> : null}
       refreshing={refreshing}
       onRefresh={() => fetchOrderDetails(false)}
-      footer={canConfirm ? (
+      footer={mustPay ? (
+        shortBy > 0
+          ? <Button title={`Add ${money(shortBy)} to your wallet`} icon={Plus} variant="accent" onPress={() => navigation.navigate('AddFunds', { amount: shortBy })} />
+          : <Button title={`Pay ${money(total)}`} icon={Wallet} loading={paying} onPress={handlePay} />
+      ) : canConfirm ? (
         <View style={{ gap: space.sm }}>
-          <Button title="Confirm delivery" icon={CheckCircle2} onPress={() => setShowRatingModal(true)} />
+          <Button title="Delivered" icon={CheckCircle2} onPress={() => setShowRatingModal(true)} />
           <Button title="Something is wrong" variant="danger" onPress={() => setShowDisputeModal(true)} />
         </View>
       ) : null}
     >
       <Card tone="field" style={{ padding: space.xl }}>
         <Text variant="display" color="onField" accessibilityRole="header">{status.label}</Text>
-        <Text color="onFieldSoft" style={{ marginTop: space.xs }}>{(byFarmer && (feePaid ? PAID_HINTS[key] || FARMER_HINTS[key] : FARMER_HINTS[key])) || stage.hint}</Text>
+        <Text color="onFieldSoft" style={{ marginTop: space.xs }}>{(byFarmer && !unpaid && (feePaid ? PAID_HINTS[key] || FARMER_HINTS[key] : FARMER_HINTS[key])) || stage.hint}</Text>
         {key === 'cancelled' ? null : <RoadProgress onField progress={status.progress} style={{ marginTop: space.lg }} />}
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.lg }}>
           <MapPin size={17} color={ui.onField} style={{ marginTop: 3 }} />
@@ -299,7 +365,7 @@ export default function TrackingScreen() {
 
       {isArrived && order.autoPayAt ? (
         <Notice tone="info" icon={Clock} title={`Tell us by ${shortDate(order.autoPayAt)}`} style={{ marginTop: space.md }}>
-          {`Confirm the goods or report a problem. After that we pay the ${byFarmer ? 'farmer' : 'farmer and driver'}, and you can no longer report a problem here.`}
+          {`Tap Delivered or report a problem. After that we pay the ${byFarmer ? 'farmer' : 'farmer and driver'}, and you can no longer report a problem here.`}
         </Notice>
       ) : null}
       {key === 'disputed' ? (
@@ -313,7 +379,9 @@ export default function TrackingScreen() {
         </Notice>
       ) : null}
 
-      {byFarmer ? (
+      {mustPay ? summary : null}
+
+      {byFarmer && !unpaid ? (
         <Section title="Delivery">
           <RowGroup>
             <Row
@@ -322,7 +390,7 @@ export default function TrackingScreen() {
               title={order.courierName ? `${order.courierName} delivers this order` : `${order.sellerName || 'The farmer'} delivers this order`}
               subtitle={order.courierName
                 ? `Arranged by the farmer. ${order.courierPhone || ''}`
-                : feePaid ? 'You already paid for delivery here.' : 'Agree the cost and day by phone. It is not part of what you paid here.'}
+                : feePaid ? (Number(order.shippingFee) > 0 ? 'You already paid for delivery here.' : 'Delivery is free.') : 'Agree the cost and day by phone. It is not part of what you paid here.'}
               lines={3}
               right={(order.courierPhone || order.sellerPhone) ? <IconButton icon={Phone} label="Call about the delivery" size={44} onPress={() => Linking.openURL(`tel:${order.courierPhone || order.sellerPhone}`).catch(() => {})} /> : null}
             />
@@ -342,26 +410,11 @@ export default function TrackingScreen() {
         </Section>
       ) : null}
 
-      {stage.step >= 0 ? (
+      {stage.step ? (
         <Section title="Progress"><Timeline order={order} step={stage.step} finished={finished} /></Section>
       ) : null}
 
-      <Section title="What you ordered">
-        <PriceSummary
-          totalLabel="Total"
-          total={order.totalAmount || 0}
-          lines={[
-            ...(order.items || []).map((item) => [
-              `${item.quantity} x ${item.productName || item.product?.label || 'Product'}`,
-              money((item.quantity || 0) * (item.priceAtPurchase || 0)),
-            ]),
-            byFarmer && !feePaid ? ['Delivery', 'Agreed with the farmer'] : order.shippingFee != null && ['Delivery', money(order.shippingFee)],
-          ]}
-        />
-        <RowGroup style={{ marginTop: space.md }}>
-          <Row icon={FileText} title="Full order details" subtitle="Receiver, payment and cancelling" onPress={() => navigation.navigate('BuyerOrderDetails', { order })} />
-        </RowGroup>
-      </Section>
+      {mustPay ? null : summary}
 
       <ProfessionalModal
         visible={modalConfig.visible}

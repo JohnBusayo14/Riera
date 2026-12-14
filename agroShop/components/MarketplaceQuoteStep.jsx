@@ -2,28 +2,23 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { useFocusEffect } from '@react-navigation/native';
-import { CheckCircle2, Handshake, MapPinOff, Plus, ShieldCheck, Sprout, Tag, Truck, WifiOff, X } from 'lucide-react-native';
-import { walletApi } from '../../api/walletApi';
+import { CheckCircle2, ShieldCheck, Tag, WifiOff, X } from 'lucide-react-native';
 import apiClient from '../../services/apiClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import StepScreen from '../../order/components/StepScreen';
 import PriceSummary from '../../order/components/PriceSummary';
-import { BRAND, Button, Card, Choice, EmptyState, Field, IconButton, KeyValue, Notice, Row, RowGroup, Section, SkeletonList, Text, space } from '../../components/ui';
+import { Button, Card, EmptyState, Field, IconButton, Notice, Row, RowGroup, SkeletonList, Text, space } from '../../components/ui';
 import { money } from '../../utils/format';
-import { DELIVERY } from '../../utils/delivery';
 
-// Brand Colors
-
+/** The last step of an order. Nothing is paid here: the farmer adds the delivery price first, then the buyer pays. */
 export default function MarketplaceQuoteStep({
-  form, cartData, activeStep, onConfirm, onTopUp, navigation, onEdit, onBack
+  form, cartData, activeStep, onConfirm, navigation, onEdit, onBack
 }) {
 
   const [IsLoading, SetIsLoading] = useState(true);
   const [IsSubmitting, SetIsSubmitting] = useState(false);
   const [ErrorMessage, SetErrorMessage] = useState(null);
   const [QuoteData, SetQuoteData] = useState(null);
-  const [CurrentWalletBalance, SetCurrentWalletBalance] = useState(0);
-  const [DeliveryMethod, SetDeliveryMethod] = useState(DELIVERY.app);
 
   const [ShowCouponField, SetShowCouponField] = useState(false);
   const [CouponInput, SetCouponInput] = useState('');
@@ -59,14 +54,10 @@ export default function MarketplaceQuoteStep({
         }))
       };
 
-      const [QuoteRes, BalanceRes] = await Promise.all([
-        apiClient.post('/orders/quote', Payload),
-        walletApi.getBalance()
-      ]);
+      const QuoteRes = await apiClient.post('/orders/quote', Payload);
 
       SetQuoteData(QuoteRes.data);
       SetErrorMessage(null);
-      SetCurrentWalletBalance(BalanceRes?.Balance ?? BalanceRes?.balance ?? BalanceRes ?? 0);
     } catch (Err) {
       SetErrorMessage(Err.response?.data?.message || Err.response?.data?.Message || 'Check your connection and try again.');
     } finally {
@@ -74,16 +65,12 @@ export default function MarketplaceQuoteStep({
     }
   }, [form, CartItems]);
 
-  // Runs on focus, so the wallet balance is right after coming back from a top-up.
   useFocusEffect(useCallback(() => {
     if (activeStep === 3) FetchBackendQuote();
   }, [activeStep, FetchBackendQuote]));
 
   const HandleFinalSubmit = async () => {
-    if (IsSubmitting || !QuoteData || NeedsChoice || IsInsufficient) {
-      if (IsInsufficient) Toast.show({ type: 'error', text1: 'Not enough in your wallet', text2: 'Top up first, then place your order.' });
-      return;
-    }
+    if (IsSubmitting || !QuoteData) return;
     SetIsSubmitting(true);
     try {
       const Payload = {
@@ -99,7 +86,6 @@ export default function MarketplaceQuoteStep({
         CouponCode: AppliedCoupon?.code || null,
         Latitude: parseFloat(form.latitude) || 0,
         Longitude: parseFloat(form.longitude) || 0,
-        DeliveryMethod,
         QuotedTotal: Number(TotalAmount.toFixed(2)),
       };
 
@@ -110,13 +96,9 @@ export default function MarketplaceQuoteStep({
 
         navigation.navigate('OrderSuccessScreen', {
           OrderId: Response.data.orderId,
-          TotalAmount: Response.data.summary?.total || TotalAmount,
-          Summary: Response.data.summary || {
-             total: TotalAmount,
-             shipping: LogisticFee,
-             discount: DiscountAmount,
-             deliveryMethod: DeliveryMethod
-          }
+          TotalAmount: Response.data.summary?.total ?? TotalAmount,
+          Summary: Response.data.summary || { total: TotalAmount, discount: DiscountAmount },
+          Unpaid: true,
         });
       } else {
         throw new Error("Server did not return an Order ID.");
@@ -125,12 +107,12 @@ export default function MarketplaceQuoteStep({
       console.error("Checkout Error:", Err);
       const serverMsg = Err.response?.data?.message || Err.response?.data?.Message;
       if (Err.response?.status === 409) {
-        // The price went up since it was shown. Nothing was paid, so show the new one.
-        Toast.show({ type: 'error', text1: 'The price has changed', text2: 'You were not charged. Check the new price and pay again.' });
+        // The price went up since it was shown, so show the new one.
+        Toast.show({ type: 'error', text1: 'The price has changed', text2: 'Check the new price and order again.' });
         await FetchBackendQuote();
         return;
       }
-      Toast.show({ type: 'error', text1: "We couldn't place your order", text2: serverMsg || 'You were not charged. Please try again.' });
+      Toast.show({ type: 'error', text1: "We couldn't place your order", text2: serverMsg || 'Check your connection and try again.' });
     } finally {
       SetIsSubmitting(false);
     }
@@ -151,17 +133,8 @@ export default function MarketplaceQuoteStep({
   };
 
   // The API sends numbers as text, so convert before doing sums or comparing.
-  const DriverFee = Number(QuoteData?.shippingCost) || 0;
-  const DistanceKm = Number(QuoteData?.distanceKm) || 0;
-  const DeliveryDays = Number(QuoteData?.estimatedDeliveryDays) || 0;
   const ItemSubtotal = Number(QuoteData?.itemSubtotal) || 0;
 
-  // Export orders are shipped, so the farmer cannot simply drive them over.
-  const CanFarmerDeliver = !form.isInternational;
-  const FarmerDelivers = CanFarmerDeliver && DeliveryMethod === DELIVERY.seller;
-  const DriverAvailable = QuoteData?.appDeliveryAvailable !== false;
-  const NeedsChoice = !FarmerDelivers && !DriverAvailable;
-  const LogisticFee = FarmerDelivers ? 0 : DriverFee;
   const DiscountAmount = useMemo(() => {
     if (!AppliedCoupon) return 0;
     return AppliedCoupon.isPercentage
@@ -169,29 +142,21 @@ export default function MarketplaceQuoteStep({
       : Number(AppliedCoupon.discountValue) || 0;
   }, [AppliedCoupon, ItemSubtotal]);
 
-  const TotalAmount = Math.max(0, ItemSubtotal + LogisticFee - DiscountAmount);
-  const IsInsufficient = CurrentWalletBalance < TotalAmount;
-  const Shortfall = IsInsufficient ? TotalAmount - CurrentWalletBalance : 0;
+  const TotalAmount = Math.max(0, ItemSubtotal - DiscountAmount);
 
   const Address = form?.destinationAddress || form?.dropoff || form?.deliveryAddress;
   const RemoveCoupon = () => { SetAppliedCoupon(null); SetShowCouponField(false); SetCouponInput(''); };
 
   return (
     <StepScreen
-      title="Check and pay"
+      title="Check your order"
       current={3}
       total={3}
-      label="Payment"
+      label="Your order"
       onBack={onBack || onEdit}
       refreshing={IsLoading && !!QuoteData}
       onRefresh={FetchBackendQuote}
-      footer={QuoteData ? (
-        NeedsChoice
-          ? <Button title="Change the address" onPress={onEdit} />
-          : IsInsufficient
-          ? <Button title={`Add ${money(Shortfall)} to your wallet`} icon={Plus} variant="accent" onPress={() => onTopUp(Shortfall)} />
-          : <Button title={`Pay ${money(TotalAmount)}`} icon={CheckCircle2} loading={IsSubmitting} onPress={HandleFinalSubmit} />
-      ) : null}
+      footer={QuoteData ? <Button title="Place order" icon={CheckCircle2} loading={IsSubmitting} onPress={HandleFinalSubmit} /> : null}
     >
       {IsLoading && !QuoteData ? (
         <SkeletonList count={3} height={130} />
@@ -210,60 +175,18 @@ export default function MarketplaceQuoteStep({
             </View>
           </Card>
 
-          {CanFarmerDeliver ? (
-            <Section title="Who should deliver it?" style={{ marginTop: space.sm }}>
-              <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
-                <Choice
-                  icon={Truck}
-                  title={`${BRAND.name} driver`}
-                  subtitle={DriverAvailable
-                    ? [DistanceKm ? `${DistanceKm} km by road` : null, 'Booked and paid in the app'].filter(Boolean).join(' · ')
-                    : 'Not available for this address'}
-                  right={DriverAvailable ? <Text variant="bodyStrong">{money(DriverFee)}</Text> : null}
-                  disabled={!DriverAvailable}
-                  selected={!FarmerDelivers && DriverAvailable}
-                  onPress={() => SetDeliveryMethod(DELIVERY.app)}
-                />
-                <Choice
-                  icon={Sprout}
-                  title="The farmer delivers"
-                  subtitle="Agree the cost with the farmer, outside the app"
-                  selected={FarmerDelivers}
-                  onPress={() => SetDeliveryMethod(DELIVERY.seller)}
-                />
-              </View>
-            </Section>
-          ) : null}
-
-          {NeedsChoice ? (
-            <Notice tone="warning" icon={MapPinOff} title="We can't price a driver">
-              {CanFarmerDeliver
-                ? 'We could not find this address on the map. Check it, or let the farmer deliver.'
-                : 'We could not find this address on the map. Check it and try again.'}
-            </Notice>
-          ) : null}
-          {FarmerDelivers ? (
-            <Notice tone="info" icon={Handshake} title="Delivery is not in this price">
-              You pay for the goods here. You and the farmer agree the delivery cost and day by phone, and you pay them for it directly.
-            </Notice>
-          ) : null}
-
           <PriceSummary
             total={TotalAmount}
-            balance={CurrentWalletBalance}
+            totalLabel="Total before delivery"
             lines={[
               ...CartItems.map((Item) => {
                 const Count = Item.qty || Item.quantity || 1;
                 return [`${Count} x ${Item.name || Item.label}`, money(Item.price * Count)];
               }),
-              FarmerDelivers
-                ? ['Delivery', 'Agree with the farmer']
-                : DriverAvailable && [['Delivery', DistanceKm ? `${DistanceKm} km` : null].filter(Boolean).join(', '), money(LogisticFee)],
+              ['Delivery', 'Set by the farmer'],
               DiscountAmount > 0 && [`Promo code ${AppliedCoupon.code}`, money(-DiscountAmount), 'success'],
             ]}
-          >
-            {!FarmerDelivers && DeliveryDays ? <KeyValue label="Arrives in about" value={`${DeliveryDays} ${DeliveryDays === 1 ? 'day' : 'days'}`} /> : null}
-          </PriceSummary>
+          />
 
           {AppliedCoupon ? (
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm }}>
@@ -280,7 +203,9 @@ export default function MarketplaceQuoteStep({
             <RowGroup><Row icon={Tag} title="Add a promo code" onPress={() => SetShowCouponField(true)} /></RowGroup>
           )}
 
-          <Notice tone="success" icon={ShieldCheck}>{FarmerDelivers ? 'We hold the money for the goods until you confirm they arrived.' : 'We hold your money safely until you confirm the delivery.'}</Notice>
+          <Notice tone="success" icon={ShieldCheck} title="You pay nothing now">
+            The farmer accepts your order and sets the delivery price. Then you see the full total and decide whether to pay.
+          </Notice>
         </View>
       )}
     </StepScreen>

@@ -47,14 +47,13 @@ export default function MarketplaceInternationalRequestScreen({
 
   if (step === 1) return <RouteStep form={form} setForm={setForm} onNext={nextStep} onBack={prevStep} isInternational />;
   if (step === 2) return <ReceiverStep form={form} setForm={setForm} onNext={nextStep} onBack={prevStep} isInternational />;
-  // The quote step places the order itself. Do not pass a second submit handler, or it is charged twice.
+  // The quote step places the order itself. Do not pass a second submit handler, or it is placed twice.
   return (
     <MarketplaceQuoteStep
       form={quoteForm}
       cartData={cartData}
       activeStep={step}
       navigation={navigation}
-      onTopUp={(amount) => navigation.navigate('AddFunds', { amount })}
       onBack={prevStep}
       onEdit={() => setStep(1)}
     />
