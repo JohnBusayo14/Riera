@@ -1,9 +1,12 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Link2, Plus, Trash2, Truck } from 'lucide-react-native';
+import { ImagePlus, Link2, Plus, Trash2, Truck } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { CURRENCY, money } from '../../utils/format';
 import { getValidUri } from '../../utils/helpers';
+import { pickImage } from '../../utils/pickImage';
+import UploadTile from '../../components/UploadTile';
+import { isChosenPhoto } from './productPhotos';
 import { Button, Card, Chip, Field, IconButton, Photo, Section, Text, space } from '../../components/ui';
 
 const CATEGORIES = ['Grains & Beans', 'Kitchen', 'Fruits', 'Livestock', 'Tubers', 'Vegetables', 'Spices'];
@@ -13,7 +16,7 @@ export const emptyProduct = () => ({
   label: '',
   description: '',
   category: 'Grains & Beans',
-  imageUrls: [''],
+  imageUrls: [],
   ratePerKm: '250',
   gauges: [{ label: '', price: '', weight: '' }],
 });
@@ -28,7 +31,7 @@ export const hasErrors = (errors) => Object.values(errors).some(Boolean);
 export const validateProduct = (form) => {
   const errors = {};
   if (!form.label.trim()) errors.label = 'Give your product a name.';
-  if (!cleanUrls(form.imageUrls).length) errors.image = 'Add a link to at least one photo.';
+  if (!cleanUrls(form.imageUrls).length) errors.image = 'Add at least one photo.';
   form.gauges.forEach((g, i) => {
     if (!g.label.trim() || !(parseFloat(g.price) > 0) || !(parseFloat(g.weight) > 0)) {
       errors[`gauge${i}`] = 'Fill in the size, price and weight.';
@@ -49,9 +52,17 @@ export default function ProductForm({ form, setForm, errors, setErrors, addsFee 
     if (errorKey) setErrors((prev) => ({ ...prev, [errorKey]: undefined }));
   };
   const setImage = (index, value) => update({ imageUrls: form.imageUrls.map((u, i) => (i === index ? value : u)) }, 'image');
-  const removeImage = (index) => {
-    const rest = form.imageUrls.filter((_, i) => i !== index);
-    update({ imageUrls: rest.length ? rest : [''] });
+  const removeImage = (index) => update({ imageUrls: form.imageUrls.filter((_, i) => i !== index) });
+  // An index past the end adds a photo
+  const choosePhoto = async (index) => {
+    const uri = await pickImage();
+    if (!uri) return;
+    setForm((prev) => {
+      const imageUrls = [...prev.imageUrls];
+      imageUrls[index] = uri;
+      return { ...prev, imageUrls };
+    });
+    setErrors((prev) => ({ ...prev, image: undefined }));
   };
   const setGauge = (index, key, value) => update(
     { gauges: form.gauges.map((g, i) => (i === index ? { ...g, [key]: value } : g)) },
@@ -90,28 +101,42 @@ export default function ProductForm({ form, setForm, errors, setErrors, addsFee 
 
       <Section title="Photos">
         <Card>
-          {form.imageUrls.map((url, index) => (
-            <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
-              <Photo uri={getValidUri(url.trim())} style={{ width: 56, height: 56 }} />
-              <Field
-                icon={Link2}
-                placeholder="Paste a photo link"
-                accessibilityLabel={`Photo link ${index + 1}`}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                value={url}
-                error={index === 0 ? errors.image : undefined}
-                onChangeText={(v) => setImage(index, v)}
-                style={{ flex: 1, marginBottom: space.md }}
+          {form.imageUrls.length ? null : (
+            <UploadTile label="Choose a photo" hint="From your phone, taken in good light" icon={ImagePlus} error={errors.image} onPress={() => choosePhoto(0)} />
+          )}
+          <View style={{ gap: space.md }}>
+            {form.imageUrls.map((url, index) => (isChosenPhoto(url) ? (
+              <UploadTile
+                key={index}
+                label={index === 0 ? 'Main photo' : `Photo ${index + 1}`}
+                uri={getValidUri(url)}
+                onPress={() => choosePhoto(index)}
+                onClear={() => removeImage(index)}
               />
-              {form.imageUrls.length > 1 ? (
+            ) : (
+              <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
+                <Photo uri={getValidUri(url.trim())} style={{ width: 56, height: 56 }} />
+                <Field
+                  icon={Link2}
+                  placeholder="Paste a photo link"
+                  accessibilityLabel={`Photo link ${index + 1}`}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  value={url}
+                  error={index === 0 ? errors.image : undefined}
+                  onChangeText={(v) => setImage(index, v)}
+                  style={{ flex: 1, marginBottom: 0 }}
+                />
                 <IconButton icon={<Trash2 size={19} color={ui.inkSoft} />} label={`Remove photo ${index + 1}`} variant="ghost" size={44} onPress={() => removeImage(index)} style={{ marginTop: 6 }} />
-              ) : null}
-            </View>
-          ))}
-          <Text variant="small" color="inkSoft" style={{ marginBottom: space.md }}>The first photo is the one buyers see in the market.</Text>
-          <Button title="Add another photo" icon={Plus} variant="soft" size="sm" onPress={() => update({ imageUrls: [...form.imageUrls, ''] })} style={{ alignSelf: 'flex-start' }} />
+              </View>
+            )))}
+          </View>
+          <Text variant="small" color="inkSoft" style={{ marginVertical: space.md }}>The first photo is the one buyers see in the market.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {form.imageUrls.length ? <Button title="Add another photo" icon={Plus} variant="soft" size="sm" onPress={() => choosePhoto(form.imageUrls.length)} /> : null}
+            <Button title="Paste a link" icon={Link2} variant="ghost" size="sm" onPress={() => update({ imageUrls: [...form.imageUrls, ''] })} />
+          </View>
         </Card>
       </Section>
 

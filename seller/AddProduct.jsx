@@ -7,6 +7,7 @@ import { Button, Notice, Screen, space } from '../components/ui';
 import ProductForm, {
   MISSING_DETAILS, PLATFORM_FEE, cleanUrls, emptyProduct, hasErrors, validateProduct,
 } from './components/ProductForm';
+import { sendPhotos } from './components/productPhotos';
 
 const AddProduct = ({ navigation }) => {
   const { currentUser } = useAuth();
@@ -23,7 +24,7 @@ const AddProduct = ({ navigation }) => {
 
     setLoading(true);
     try {
-      const images = cleanUrls(form.imageUrls);
+      const images = await sendPhotos(cleanUrls(form.imageUrls), setForm);
       await apiClient.post('/Products/seller/add', {
         Label: form.label.trim(),
         Description: form.description,

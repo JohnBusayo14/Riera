@@ -8,6 +8,7 @@ import { Button, Card, EmptyState, IconTile, Notice, Screen, SkeletonList, Text,
 import ProductForm, {
   MISSING_DETAILS, cleanUrls, emptyProduct, hasErrors, validateProduct,
 } from './components/ProductForm';
+import { sendPhotos } from './components/productPhotos';
 
 const parseGauges = (product) => {
   if (product.gauges?.length) return product.gauges;
@@ -77,7 +78,7 @@ const EditProductModal = ({ visible, onClose, productId, onUpdateSuccess }) => {
 
     setSaving(true);
     try {
-      const images = cleanUrls(form.imageUrls);
+      const images = await sendPhotos(cleanUrls(form.imageUrls), setForm);
       await apiClient.put(`/Products/seller/update/${productId}`, {
         Label: form.label.trim(),
         Description: form.description,
