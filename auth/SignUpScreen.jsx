@@ -9,6 +9,7 @@ import { authApi } from '../api/authApi';
 import { BRAND, Button, Choice, Field, SelectField, Text, space } from '../components/ui';
 import { PHONE_ERROR, PHONE_EXAMPLE, isNigerianPhone } from '../utils/phone';
 import AuthFrame from './AuthFrame';
+import PolicyNote from './PolicyNote';
 
 // Brand Colors
 
@@ -252,9 +253,7 @@ export default function SignUpScreen() {
           <Text variant="bodyStrong" color="link">Sign in</Text>
         </Pressable>
       </View>
-      <Text variant="small" color="inkSoft" align="center" style={{ marginTop: space.sm }}>
-        By creating an account, you agree to our Terms of Service and Privacy Policy.
-      </Text>
+      <PolicyNote action="creating an account" style={{ marginTop: space.sm }} />
     </AuthFrame>
   );
 }

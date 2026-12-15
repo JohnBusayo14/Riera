@@ -13,6 +13,13 @@ const open = (url, problem) => Linking.openURL(url).catch(() => {
   Toast.show({ type: 'error', text1: problem, text2: `You can also email ${SUPPORT.email}.` });
 });
 
+/** The RieRa website, where the terms and policies live. */
+export const WEBSITE = 'https://riera-website.vercel.app';
+
+export const openWebsite = (path = '') => Linking.openURL(`${WEBSITE}${path}`).catch(() => {
+  Toast.show({ type: 'error', text1: "We couldn't open the page", text2: `Visit ${WEBSITE.replace('https://', '')}${path} in your browser.` });
+});
+
 export const openWhatsApp = () => open(SUPPORT.whatsapp, "We couldn't open WhatsApp");
 export const callSupport = () => open(`tel:${SUPPORT.phone}`, "We couldn't start the call");
 export const emailSupport = (subject, body = '') => Linking.openURL(

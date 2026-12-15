@@ -6,6 +6,7 @@ import { authApi } from '../api/authApi';
 import { useAuth } from '../auth/AuthContext';
 import { BRAND, Button, Field, Text, space } from '../components/ui';
 import AuthFrame from './AuthFrame';
+import PolicyNote from './PolicyNote';
 
 // Brand Colors
 
@@ -123,9 +124,7 @@ export default function SignInScreen() {
           <Text variant="bodyStrong" color="link">Create an account</Text>
         </Pressable>
       </View>
-      <Text variant="small" color="inkSoft" align="center" style={{ marginTop: 'auto', paddingTop: space.xl }}>
-        By signing in, you agree to our Terms and Privacy Policy.
-      </Text>
+      <PolicyNote action="signing in" style={{ marginTop: 'auto', paddingTop: space.xl }} />
     </AuthFrame>
   );
 }
