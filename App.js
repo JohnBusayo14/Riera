@@ -13,7 +13,7 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { usePusherNotifications } from './hooks/usePusherNotifications';
-import { onPhoneTokenChange, prepareAlerts, registerPhone } from './services/pushService';
+import { onPhoneTokenChange, playAlertInExpoGo, prepareAlerts, registerPhone } from './services/pushService';
 import { toastConfig } from './components/AppToast';
 import { BRAND, fontAssets, fontFamily } from './theme/tokens';
 
@@ -76,6 +76,7 @@ const RootNavigation = () => {
   // ✅ Keep Pusher working for Real-time updates without Firebase
   usePusherNotifications(User?.id, (NotificationData) => {
     Vibration.vibrate([0, 100, 50, 100]);
+    playAlertInExpoGo();
 
     const nType = NotificationData.Type?.toLowerCase() || 'whatsapp';
     const toastType = ['order', 'finance', 'success'].includes(nType) ? nType : 'whatsapp';

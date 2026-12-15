@@ -108,7 +108,7 @@ export function IconTile({ icon, tone = 'neutral', size = 44, style }) {
 
 export function Row({
   icon, tone = 'neutral', leading, title, subtitle, value, valueColor, right, onPress,
-  danger = false, divider = false, chevron = true, lines = 2,
+  danger = false, divider = false, chevron = true, lines = 2, disabled = false,
 }) {
   const { ui } = useTheme();
   const body = (
@@ -132,6 +132,13 @@ export function Row({
     borderTopWidth: divider ? 1 : 0,
     borderTopColor: ui.line,
   };
+  if (disabled) {
+    return (
+      <View style={[base, { opacity: 0.45 }]} accessible accessibilityState={{ disabled: true }} accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}>
+        {body}
+      </View>
+    );
+  }
   if (!onPress) return <View style={base}>{body}</View>;
   return (
     <Pressable

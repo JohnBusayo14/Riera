@@ -8,6 +8,7 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Toast from 'react-native-toast-message';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
+import { isRunningInExpoGo } from 'expo';
 import { ALERT_SOUND } from '../services/pushService';
 import { useAuth } from '../auth/AuthContext';
 import { usePusherNotifications } from '../hooks/usePusherNotifications';
@@ -89,7 +90,7 @@ usePusherNotifications(CurrentUser?.id, async (NewNoti) => {
       content: {
         title: FormattedNoti.title,
         body: FormattedNoti.message,
-        sound: ALERT_SOUND,
+        sound: isRunningInExpoGo() ? false : ALERT_SOUND, // Expo Go: App.js plays it
         data: { orderId: FormattedNoti.relatedOrderId },
       },
       trigger: null,

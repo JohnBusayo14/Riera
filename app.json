@@ -8,14 +8,16 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.johnbusayo.frontend",
+      "bundleIdentifier": "com.riera.app",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "RieRa uses your location to find farms and drivers near you and to work out delivery fees."
       }
     },
     "android": {
-      "package": "com.johnbusayo.frontend",
+      "package": "com.riera.app",
+      "allowBackup": false,
       "googleServicesFile": "./google-services.json",
       "versionCode": 2,
       "permissions": [
@@ -30,7 +32,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "ea664b3b-6837-454b-bebf-1b994ea42e51"
+        "projectId": "aa1ffcc3-a8c5-4cc3-ac9a-4f900d2e4d6a"
       }
     },
     "plugins": [
@@ -48,7 +50,7 @@
           "icon": "./assets/ic_stat_ri.png",
           "color": "#10b981",
           "sounds": [
-            "./assets/sounds/doorbell.wav"
+            "./assets/sounds/riera_alert.wav"
           ],
           "defaultChannel": "riera_alerts"
         }
@@ -70,7 +72,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#123D29"
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "owner": "johnbusayo14"
   }

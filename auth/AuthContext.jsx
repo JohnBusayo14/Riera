@@ -1,7 +1,8 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 // Ensure this path correctly points to the apiClient.js we just updated
-import apiClient from '../services/apiClient'; 
+import apiClient, { setOnSignedOut } from '../services/apiClient';
+import { clearToken, getToken, saveToken } from '../services/tokenStore';
 
 const AuthContext = createContext();
 
@@ -14,7 +15,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const loadAuthData = async () => {
       try {
-        const savedToken = await AsyncStorage.getItem('agro_token');
+        const savedToken = await getToken();
         const savedUser = await AsyncStorage.getItem('agro_user');
         
         if (savedToken && savedUser) {
@@ -28,6 +29,13 @@ export const AuthProvider = ({ children }) => {
       }
     };
     loadAuthData();
+
+    // A sign-in lasts 7 days. When the server stops accepting it, go back to the sign-in page.
+    setOnSignedOut(() => {
+      setToken(null);
+      setCurrentUser(null);
+    });
+    return () => setOnSignedOut(null);
   }, []);
 
   /**
@@ -60,7 +68,7 @@ export const AuthProvider = ({ children }) => {
   const login = async (userData, userToken) => {
     try {
       // Saved before the screens change: requests read the token from storage
-      await AsyncStorage.setItem('agro_token', userToken);
+      await saveToken(userToken);
       await AsyncStorage.setItem('agro_user', JSON.stringify(userData));
     } catch (e) {
       console.error("Error saving login data:", e);
@@ -72,7 +80,7 @@ export const AuthProvider = ({ children }) => {
 const logout = async () => {
     try {
       // 1. Attempt backend cleanup while token still exists
-      const tokenExists = await AsyncStorage.getItem('agro_token');
+      const tokenExists = await getToken();
       if (tokenExists) {
         // Takes a driver offline, and stops alerts for this person on this phone
         const results = await Promise.allSettled([
@@ -88,7 +96,8 @@ const logout = async () => {
       setCurrentUser(null);
       
       // 3. Clear storage
-      await AsyncStorage.multiRemove(['agro_token', 'agro_user']);
+      await clearToken();
+      await AsyncStorage.removeItem('agro_user');
       
     } catch (e) {
       console.error("Error during logout:", e);

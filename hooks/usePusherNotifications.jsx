@@ -5,21 +5,21 @@ export const usePusherNotifications = (UserId, OnNotificationReceived) => {
   useEffect(() => {
     if (!UserId) return;
 
-    // 1. Subscribe to the specific user channel defined in backend
-    const ChannelName = `user-${UserId}`;
-    const UserChannel = PusherClient.subscribe(ChannelName);
+    // 1. A private channel: the server only signs it for this person (api/pusher/auth)
+    const UserChannel = PusherClient.subscribe(`private-user-${UserId}`);
 
     // 2. Bind to the "ReceiveNotification" event
-    UserChannel.bind('ReceiveNotification', (Data) => {
-      console.log('New Notification Received:', Data);
+    const Handler = (Data) => {
+      if (__DEV__) console.log('New Notification Received:', Data);
       if (OnNotificationReceived) {
         OnNotificationReceived(Data);
       }
-    });
+    };
+    UserChannel.bind('ReceiveNotification', Handler);
 
-    // 3. Cleanup on unmount
+    // 3. Cleanup on unmount. Only this listener is removed: other screens listen to the same channel.
     return () => {
-      PusherClient.unsubscribe(ChannelName);
+      UserChannel.unbind('ReceiveNotification', Handler);
     };
   }, [UserId, OnNotificationReceived]);
 };

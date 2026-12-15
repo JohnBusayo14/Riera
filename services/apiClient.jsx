@@ -1,6 +1,11 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '@env'; 
+import { clearToken, getToken } from './tokenStore';
+
+// Set by AuthContext. Called when the server no longer accepts the saved sign-in, so the app shows the sign-in page.
+let onSignedOut = null;
+export const setOnSignedOut = (handler) => { onSignedOut = handler; };
 
 const apiClient = axios.create({
   baseURL: `${API_URL}/api`,
@@ -16,13 +21,13 @@ const apiClient = axios.create({
 apiClient.interceptors.request.use(
   async (config) => {
     try {
-      const token = await AsyncStorage.getItem('agro_token');
+      const token = await getToken();
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
       
       if (!config._silent) {
-        console.log(`➡️  [API REQUEST] ${config.method?.toUpperCase()} -> ${config.url}`);
+        if (__DEV__) console.log(`➡️  [API REQUEST] ${config.method?.toUpperCase()} -> ${config.url}`);
       }
     } catch (err) {
       console.error('❌ Token read error:', err);
@@ -36,7 +41,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => {
     if (!response.config._silent) {
-      console.log(`✅ [API SUCCESS] ${response.status} <- ${response.config.url}`);
+      if (__DEV__) console.log(`✅ [API SUCCESS] ${response.status} <- ${response.config.url}`);
     }
     return response;
   },
@@ -53,7 +58,8 @@ apiClient.interceptors.response.use(
     }
 
     // ─── 401 UNAUTHORIZED LOGIC ───────────────────────────────────────────
-    if (status === 401) {
+    // The server also answers 401 when a driver opens an order that is not theirs ("Access Denied ..."). That is not a sign-out.
+    if (status === 401 && !/^access denied/i.test(String(message || ''))) {
       // 1. Don't auto-logout if we are ALREADY trying to log out
       if (url.includes('logout-cleanup') || url.includes('auth/logout')) {
         return Promise.reject(error);
@@ -61,17 +67,16 @@ apiClient.interceptors.response.use(
 
       // 2. Optional: Add a check to see if the token is actually missing 
       // from storage before wiping everything.
-      const localToken = await AsyncStorage.getItem('agro_token');
+      const localToken = await getToken();
       
       if (localToken) {
         console.warn("Unauthorized request detected with valid local token. Potential token expiration.");
         
         // 3. Clear storage and trigger a re-route
         // Use multiRemove to clear user data
-        await AsyncStorage.multiRemove(['agro_token', 'agro_user']);
-        
-        // Note: You should trigger a global state reset here if using 
-        // a tool like Redux or an Event Emitter.
+        await clearToken();
+        await AsyncStorage.removeItem('agro_user');
+        onSignedOut?.();
       }
     }
     

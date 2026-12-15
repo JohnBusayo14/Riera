@@ -36,6 +36,7 @@ yarn-error.*
 
 # secrets / service credentials
 google-services.json
+GoogleService-Info.plist
 
 # eas
 .easignore

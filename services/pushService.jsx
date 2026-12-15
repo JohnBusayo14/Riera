@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { isRunningInExpoGo } from 'expo';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import apiClient from './apiClient';
@@ -8,8 +9,26 @@ import apiClient from './apiClient';
 // the first time it is made, so use a new name to change the sound.
 const CHANNEL = 'riera_alerts';
 
-// The doorbell is built into the RieRa app (app.json). Expo Go does not have it and shows an error when asked for it.
-export const ALERT_SOUND = isRunningInExpoGo() ? 'default' : 'doorbell.wav';
+// The alert sound is built into the RieRa app (app.json). Expo Go does not have it and shows an error when asked for it.
+export const ALERT_SOUND = isRunningInExpoGo() ? 'default' : 'riera_alert.wav';
+
+let player = null;
+
+/** Expo Go cannot give a notification our own sound, so there the open app plays it itself. */
+export const playAlertInExpoGo = async () => {
+  if (!isRunningInExpoGo()) return;
+  try {
+    if (!player) {
+      // Stays quiet on a silenced phone and does not stop the person's music.
+      await setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' });
+      player = createAudioPlayer(require('../assets/sounds/riera_alert.wav'));
+    }
+    await player.seekTo(0);
+    player.play();
+  } catch (error) {
+    console.log('Could not play the alert sound:', error?.message);
+  }
+};
 
 let prepared = null;
 

@@ -37,7 +37,7 @@ export default function OrderSuccessScreen() {
       contentStyle={{ justifyContent: 'center', paddingVertical: space.xxxl }}
     >
       <View style={{ alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <LottieView source={require('../assets/lottie/successanime.json')} autoPlay loop={false} style={{ width: 170, height: 170 }} />
+        <LottieView source={require('../assets/lottie/order-success.json')} autoPlay loop={false} style={{ width: 170, height: 170 }} />
       </View>
       <Text variant="display" align="center" accessibilityRole="header">{Unpaid ? 'Order sent' : 'Order placed'}</Text>
       <Text color="inkSoft" align="center" style={{ marginTop: space.sm, marginBottom: space.xl }}>
