@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
 import ConsoleScreen from '../components/ConsoleScreen';
 import ProfessionalModal from '../components/ProfessionalModal';
-import { getStatus } from '../utils/orderStatus';
+import { sellerStage } from '../utils/orderStatus';
 import { CURRENCY, money, moneyOrBlank, pick } from '../utils/format';
 import { BigFigure, Button, Card, EmptyState, Notice, Row, RowGroup, Section, SkeletonList, Stat, Text, space } from '../components/ui';
 
@@ -71,12 +71,13 @@ const SellerDashboard = ({ navigation }) => {
 
   const open = (route) => (isVerified ? navigation.navigate(route) : setAskToVerify(true));
 
-  const count = (test) => (statusOverview || [])
-    .filter((s) => test(getStatus(pick(s, 'status'))))
+  // The same stages as the orders screen, so the numbers match its filters
+  const count = (stage) => (statusOverview || [])
+    .filter((s) => sellerStage(pick(s, 'status')) === stage)
     .reduce((sum, s) => sum + (Number(pick(s, 'count')) || 0), 0);
-  const newOrders = count((s) => s.progress > 0 && s.progress < 0.2 && !s.buyerPays);
-  const toSend = count((s) => s.progress >= 0.2 && s.progress < 0.6);
-  const onTheRoad = count((s) => s.progress >= 0.6 && !s.done);
+  const newOrders = count('new');
+  const toSend = count('send');
+  const onTheRoad = count('road');
 
   const lock = isVerified ? undefined : <Lock size={18} color={ui.inkFaint} />;
 

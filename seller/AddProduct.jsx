@@ -32,7 +32,6 @@ const AddProduct = ({ navigation }) => {
         ImageUrls: images,
         IsLocal: true,
         IsInternational: false,
-        LocalRatePerKg: parseFloat(form.ratePerKm) || 0,
         // Where the goods are collected, so buyers get a real distance.
         Latitude: pick(currentUser, 'latitude') || 0,
         Longitude: pick(currentUser, 'longitude') || 0,

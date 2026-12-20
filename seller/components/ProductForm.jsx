@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { ImagePlus, Link2, Plus, Trash2, Truck } from 'lucide-react-native';
+import { ImagePlus, Link2, Plus, Trash2 } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { CURRENCY, money } from '../../utils/format';
 import { getValidUri } from '../../utils/helpers';
@@ -17,7 +17,6 @@ export const emptyProduct = () => ({
   description: '',
   category: 'Grains & Beans',
   imageUrls: [],
-  ratePerKm: '250',
   gauges: [{ label: '', price: '', weight: '' }],
 });
 
@@ -192,22 +191,6 @@ export default function ProductForm({ form, setForm, errors, setErrors, addsFee 
           })}
           <Button title="Add another size" icon={Plus} variant="secondary" onPress={() => update({ gauges: [...form.gauges, { label: '', price: '', weight: '' }] })} />
         </View>
-      </Section>
-
-      <Section title="Delivery">
-        <Card>
-          <Field
-            label="Your delivery rate"
-            icon={Truck}
-            prefix={CURRENCY}
-            keyboardType="decimal-pad"
-            value={form.ratePerKm}
-            onChangeText={(v) => update({ ratePerKm: decimal(v) })}
-            right={<Text color="inkSoft">per km</Text>}
-            hint="What you charge to deliver this product."
-            style={{ marginBottom: 0 }}
-          />
-        </Card>
       </Section>
     </>
   );

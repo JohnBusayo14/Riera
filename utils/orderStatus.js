@@ -40,3 +40,16 @@ export const getStatus = (raw) => {
 export const isUnpaid = (raw) => !!getStatus(raw).unpaid;
 
 export const isActiveStatus = (raw) => !getStatus(raw).done;
+
+/**
+ * Where an order stands for the farmer: 'new', 'pay' (waiting for the buyer to pay), 'send' or 'road'.
+ * Null once it is finished. The dashboard counts and the orders screen filters both use this.
+ */
+export const sellerStage = (raw) => {
+  const s = getStatus(raw);
+  if (s.done) return null;
+  if (s.buyerPays) return 'pay';
+  if (s.progress < 0.2) return 'new';
+  if (s.progress < 0.6) return 'send';
+  return 'road';
+};

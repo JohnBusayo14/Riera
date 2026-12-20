@@ -33,7 +33,6 @@ const toForm = (product) => {
     category: product.category || blank.category,
     isAvailable: product.isAvailable ?? true,
     imageUrls: product.imageUrls?.length ? product.imageUrls : blank.imageUrls,
-    ratePerKm: product.localRatePerKg != null ? String(product.localRatePerKg) : blank.ratePerKm,
     gauges: gauges.length ? gauges : blank.gauges,
     // Not editable here, but the update replaces them, so they go back unchanged.
     place: { City: product.city || '', State: product.state || '', Latitude: product.latitude || 0, Longitude: product.longitude || 0 },
@@ -87,7 +86,6 @@ const EditProductModal = ({ visible, onClose, productId, onUpdateSuccess }) => {
         ImageUrls: images,
         IsLocal: true,
         IsInternational: false,
-        LocalRatePerKg: parseFloat(form.ratePerKm) || 0,
         ...form.place,
         Gauges: form.gauges.map((g) => ({
           ...(g.id ? { Id: g.id } : {}), // Keeps the size, so baskets and orders that use it stay valid.

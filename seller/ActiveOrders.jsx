@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckCircle2, MapPinned, Phone, SearchX, WifiOff } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
-import { getStatus, isUnpaid } from '../utils/orderStatus';
+import { isUnpaid, sellerStage } from '../utils/orderStatus';
 import { money, orderRef, pick, timeAgo } from '../utils/format';
 import { sellerDelivers } from '../utils/delivery';
 import {
@@ -13,16 +13,15 @@ import {
 } from '../components/ui';
 
 const orderId = (order) => pick(order, 'orderId') || pick(order, 'id');
-const buyerPays = (order) => !!getStatus(pick(order, 'status')).buyerPays;
-const isNew = (order) => getStatus(pick(order, 'status')).progress < 0.2 && !buyerPays(order);
-const isMoving = (order) => getStatus(pick(order, 'status')).progress >= 0.6;
+const stageOf = (order) => sellerStage(pick(order, 'status'));
+const isNew = (order) => stageOf(order) === 'new';
 
 const FILTERS = [
   { id: 'all', label: 'All', test: () => true },
   { id: 'new', label: 'New', test: isNew },
-  { id: 'pay', label: 'Waiting for payment', test: buyerPays },
-  { id: 'send', label: 'To send', test: (o) => !isNew(o) && !isMoving(o) && !buyerPays(o) },
-  { id: 'road', label: 'On the road', test: isMoving },
+  { id: 'pay', label: 'Waiting for payment', test: (o) => stageOf(o) === 'pay' },
+  { id: 'send', label: 'To send', test: (o) => stageOf(o) === 'send' },
+  { id: 'road', label: 'On the road', test: (o) => stageOf(o) === 'road' },
 ];
 
 const openInMaps = (address) => Linking.openURL(Platform.select({
