@@ -3,7 +3,7 @@ import { ActivityIndicator, LayoutAnimation, Pressable, View } from 'react-nativ
 import Toast from 'react-native-toast-message';
 import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
-import { LocateFixed, Lock, Mail, MapPin, Phone, ShoppingBasket, Sprout, Truck, User } from 'lucide-react-native';
+import { LocateFixed, Lock, Mail, MapPin, Phone, ShoppingBasket, Store, Truck, User } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { authApi } from '../api/authApi';
 import { BRAND, Button, Choice, Field, SelectField, Text, space } from '../components/ui';
@@ -16,7 +16,7 @@ import PolicyNote from './PolicyNote';
 // Role configuration
 const ROLES = {
   BUYER: { id: 'BUYER', label: 'Buyer', icon: ShoppingBasket, title: 'Buy produce', description: 'Order fresh from farms near you' },
-  SELLER: { id: 'SELLER', label: 'Seller', icon: Sprout, title: 'Sell produce', description: 'List your harvest and manage orders' },
+  SELLER: { id: 'SELLER', label: 'Seller', icon: Store, title: 'Sell produce', description: 'List your harvest and manage orders' },
   DRIVER: { id: 'DRIVER', label: 'Driver', icon: Truck, title: 'Deliver orders', description: 'Pick up trips that suit your route' },
 };
 

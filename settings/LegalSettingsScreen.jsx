@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
-import { Database, ExternalLink, FileText, Lock, Smartphone, Sprout, Trash2 } from 'lucide-react-native';
+import { Building2, Database, ExternalLink, FileText, Lock, Smartphone, Trash2 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { openWebsite } from './support';
 import { Row, RowGroup, Screen, Section, Text, space } from '../components/ui';
@@ -22,7 +22,7 @@ export default function LegalSettingsScreen() {
 
       <Section title="About">
         <RowGroup>
-          <Row icon={Sprout} title="About the company" onPress={() => navigation.navigate('About')} />
+          <Row icon={Building2} title="About the company" onPress={() => navigation.navigate('About')} />
           <Row icon={Smartphone} title="App version" value={Constants.expoConfig?.version || 'Unknown'} />
         </RowGroup>
       </Section>

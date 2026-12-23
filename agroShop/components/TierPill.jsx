@@ -1,5 +1,5 @@
 import React from 'react';
-import { BadgeCheck, Crown, Shield, Sparkles, Sprout } from 'lucide-react-native';
+import { BadgeCheck, BadgePlus, Crown, Shield, Sparkles } from 'lucide-react-native';
 import { Pill } from '../../components/ui';
 
 const TIERS = [
@@ -13,5 +13,5 @@ const TIERS = [
 export default function TierPill({ tier, style }) {
   const key = String(tier || '').toLowerCase();
   const match = TIERS.find(([name]) => key.includes(name));
-  return <Pill {...(match ? match[1] : { label: 'New seller', tone: 'success', icon: Sprout })} style={style} />;
+  return <Pill {...(match ? match[1] : { label: 'New seller', tone: 'success', icon: BadgePlus })} style={style} />;
 }

@@ -55,7 +55,7 @@ function OrderCard({ order, onOpen }) {
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong" numberOfLines={1}>{customer}</Text>
             {sellerDelivers(order) && !unpaid ? <Text variant="smallStrong">You deliver this one</Text> : null}
-            <Text variant="small" color="inkSoft" numberOfLines={2}>{unpaid ? 'You see their details once they pay' : address || 'No address given'}</Text>
+            <Text variant="small" color="inkSoft" numberOfLines={2}>{address || 'No address given'}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text variant="bodyStrong">{money(pick(order, 'totalAmount'))}</Text>

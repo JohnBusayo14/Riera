@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import Animated, {
-  FadeIn, FadeInDown, LinearTransition, SlideInDown, SlideOutDown, ZoomIn,
+  FadeInDown, LinearTransition, SlideInDown, SlideOutDown, ZoomIn,
   useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 import * as Location from 'expo-location';
@@ -30,6 +30,12 @@ const NO_FILTERS = { Location: '', Category: 'All', MinPrice: null, MaxPrice: nu
 /** Shops this close count as near the buyer. */
 const NEAR_KM = 50;
 const placeOf = (shop) => [shop.town, shop.state].filter(Boolean).join(', ');
+/** Under the shop's name: where it is, its rating and how much it sells. */
+const shopSubtitle = (shop, count) => [
+  placeOf(shop),
+  shop.rating > 0 ? `★ ${shop.rating.toFixed(1)}` : null,
+  `${count} ${count === 1 ? 'product' : 'products'}`,
+].filter(Boolean).join(' · ');
 const shopLine = (shop) => [placeOf(shop), shop.distance != null ? `${shop.distance} km` : null].filter(Boolean).join(' · ');
 
 /**
@@ -103,33 +109,6 @@ function ProductCard({ product, width, index, inBasket, onPress, onAdd }) {
           />
         </Animated.View>
       ) : null}
-    </Animated.View>
-  );
-}
-
-/** The top of a shop: its photo, where it is, how it is rated and how much it sells. */
-function ShopHeader({ shop, count }) {
-  const { ui } = useTheme();
-  return (
-    <Animated.View entering={FadeIn.duration(240)} style={{ marginBottom: space.lg }}>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Avatar name={shop.name} uri={shop.photo} size={64} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="small" color="inkSoft" numberOfLines={1}>{shopLine(shop) || 'Nigeria'}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            {shop.rating > 0 ? (
-              <>
-                <Star size={14} color={ui.warning} fill={ui.maize} />
-                <Text variant="smallStrong">{shop.rating.toFixed(1)}</Text>
-                <Text variant="small" color="inkFaint">·</Text>
-              </>
-            ) : null}
-            <Text variant="small" color="inkSoft">{`${count} ${count === 1 ? 'product' : 'products'}`}</Text>
-          </View>
-          <Text variant="label" color="link">Doorstep delivery</Text>
-        </View>
-        {shop.tier && shop.tier !== 'Bronze' ? <TierPill tier={shop.tier} /> : null}
-      </Card>
     </Animated.View>
   );
 }
@@ -381,7 +360,8 @@ export default function ShopHomeScreen({ navigation, route }) {
       <Screen
         root={!currentSeller}
         title={currentSeller ? currentSeller.name : 'Market'}
-        subtitle={currentSeller ? `${displayedProducts.length} ${displayedProducts.length === 1 ? 'product' : 'products'} in this shop` : undefined}
+        subtitle={currentSeller ? shopSubtitle(currentSeller, products.filter((p) => p.sellerId === currentSeller.id).length) : undefined}
+        leading={currentSeller ? <Avatar name={currentSeller.name} uri={currentSeller.photo} size={40} /> : null}
         onBack={() => setCurrentSeller(null)}
         right={<IconButton icon={ShoppingBasket} label={`Basket, ${totalItems} items`} variant="secondary" badge={totalItems} onPress={() => setShowCart(true)} />}
         headerContent={(
@@ -436,11 +416,6 @@ export default function ShopHomeScreen({ navigation, route }) {
           />
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
-            {currentSeller ? (
-              <View style={{ width: '100%' }}>
-                <ShopHeader shop={currentSeller} count={products.filter((p) => p.sellerId === currentSeller.id).length} />
-              </View>
-            ) : null}
             {displayedProducts.map((prod, index) => {
               const gauge = prod.gauges?.[0];
               const inBasket = !!gauge && addedToCartItems.has(`${prod.id}-${gauge.id}`);

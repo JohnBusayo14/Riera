@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sprout, Truck } from 'lucide-react-native';
+import { Bike, Truck } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import apiClient from '../../services/apiClient';
 import ProfessionalModal from '../../components/ProfessionalModal';
@@ -15,7 +15,8 @@ export default function DeliveryFallback({ orderId, fee, onDone }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
-  const earns = Number(fee) > 0 ? `You get the delivery fee (${money(fee)}, less our 5%)` : 'You get the delivery fee, less our 5%';
+  // We take nothing from delivery the farmer does or pays their own courier for.
+  const earns = Number(fee) > 0 ? `You keep the whole delivery fee (${money(fee)})` : 'You keep the whole delivery fee';
 
   const save = async (body) => {
     setSaving(true);
@@ -43,7 +44,7 @@ export default function DeliveryFallback({ orderId, fee, onDone }) {
   return (
     <Section title="No driver? Deliver another way">
       <RowGroup>
-        <Row icon={Sprout} title="I'll deliver it myself" subtitle={earns} lines={2} onPress={() => setAsking('SELF')} />
+        <Row icon={Bike} title="I'll deliver it myself" subtitle={earns} lines={2} onPress={() => setAsking('SELF')} />
         <Row icon={Truck} title="Use another driver or company" subtitle="You arrange and pay them" onPress={() => setAsking('OTHER')} />
       </RowGroup>
 

@@ -60,7 +60,7 @@ const guidance = (key, hasDriver, payout, selfDeliver, feePaid) => {
 const paymentNote = (key, total, fee, agreedOutside) => {
   if (key === 'requested') return `The buyer pays ${money(total)} for the goods, plus the delivery price you set.`;
   const delivery = fee > 0 ? `including ${money(fee)} for delivery` : 'with free delivery';
-  if (key === 'awaitingpayment') return `The buyer is asked for ${money(total)}, ${delivery}.${fee > 0 ? ' The delivery money goes to whoever delivers, less our 5%.' : ''}`;
+  if (key === 'awaitingpayment') return `The buyer is asked for ${money(total)}, ${delivery}.${fee > 0 ? ' If you deliver it yourself or use your own courier, you keep all of the delivery money.' : ''}`;
   if (agreedOutside) return `The buyer paid ${money(total)} for the goods. Your delivery cost is not included, so agree it with them directly.`;
   return `The buyer paid ${money(total)}, ${delivery}.`;
 };
@@ -169,7 +169,8 @@ export default function SellerOrderDetails({ route, navigation }) {
   const itemsTotal = (pick(order, 'items') || []).reduce((sum, i) => sum + Number(pick(i, 'priceAtPurchase') || 0) * Number(pick(i, 'quantity') || 0), 0);
   const feePaid = paidToFarmer(order);
   const deliveryEarned = feePaid ? shippingFee : 0;
-  const commission = Number((itemsTotal * COMMISSION).toFixed(2)) + Number((deliveryEarned * COMMISSION).toFixed(2));
+  // Our 5% is on the goods only. Delivery the farmer does, or pays their own courier for, is theirs in full.
+  const commission = Number((itemsTotal * COMMISSION).toFixed(2));
   const payout = Number((itemsTotal + deliveryEarned - commission).toFixed(2));
   const items = pick(order, 'items') || [];
 
@@ -246,14 +247,18 @@ export default function SellerOrderDetails({ route, navigation }) {
       <Section title="Deliver to">
         {unpaid ? (
           <RowGroup>
-            {tip?.area || tip?.distanceKm ? (
+            {address || tip?.address || tip?.area ? (
               <Row
                 icon={MapPinned}
-                title={tip.area || `${tip.distanceKm} km away`}
-                subtitle={[tip.area && tip.distanceKm && `${tip.distanceKm} km by road`, Number(tip.weightKg) > 0 && `${tip.weightKg} kg to carry`].filter(Boolean).join(' · ')}
+                title={address || tip?.address || tip?.area}
+                subtitle={[tip?.distanceKm && `${tip.distanceKm} km by road`, Number(tip?.weightKg) > 0 && `${tip.weightKg} kg to carry`, 'Open in maps'].filter(Boolean).join(' · ')}
+                onPress={() => Linking.openURL(Platform.select({
+                  ios: `maps:0,0?q=${encodeURIComponent(address || tip?.address || tip?.area)}`,
+                  default: `geo:0,0?q=${encodeURIComponent(address || tip?.address || tip?.area)}`,
+                })).catch(() => {})}
               />
             ) : null}
-            <Row icon={Lock} title="Buyer details are hidden" subtitle="You see their name, phone and address once they pay." />
+            <Row icon={Lock} title="Name and phone are hidden" subtitle="You see who the buyer is once they pay." />
           </RowGroup>
         ) : (
           <RowGroup>
@@ -297,7 +302,7 @@ export default function SellerOrderDetails({ route, navigation }) {
         <Card>
           <KeyValue label="Goods" value={money(itemsTotal)} />
           {feePaid && shippingFee > 0 ? <KeyValue label="Delivery" value={money(shippingFee)} /> : null}
-          <KeyValue label="Our fee (5%)" value={money(-commission)} />
+          <KeyValue label="Our fee (5% of goods)" value={money(-commission)} />
           <TearLine />
           <KeyValue strong label="You earn" value={money(payout)} />
           <Text variant="small" color="inkSoft" style={{ marginTop: space.xs }}>
@@ -324,6 +329,7 @@ export default function SellerOrderDetails({ route, navigation }) {
         goods={total - shippingFee}
         current={key === 'awaitingpayment' ? shippingFee : null}
         tip={tip}
+        address={address}
         saving={processing === 'price'}
         onSend={handlePrice}
       />

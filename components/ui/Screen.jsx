@@ -19,7 +19,8 @@ export const barColumn = { ...column, maxWidth: MAX_WIDTH - 2 * space.gutter };
  * Root tabs pass `root` for a large title with no back button. Pushed screens
  * get a back button that defaults to navigation.goBack().
  */
-export function Header({ title, subtitle, root = false, onBack, right, children }) {
+/** `leading` sits just before the title, such as a shop's photo. */
+export function Header({ title, subtitle, root = false, onBack, right, leading, children }) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { ui } = useTheme();
@@ -30,6 +31,7 @@ export function Header({ title, subtitle, root = false, onBack, right, children 
           {root ? null : (
             <IconButton icon={ArrowLeft} label="Go back" variant="secondary" size={44} onPress={onBack || (() => navigation.goBack())} />
           )}
+          {leading}
           <View style={{ flex: 1 }}>
             <Text variant={root ? 'display' : 'heading'} accessibilityRole="header" numberOfLines={1}>{title}</Text>
             {subtitle ? <Text variant="small" color="inkSoft" numberOfLines={1}>{subtitle}</Text> : null}
@@ -66,13 +68,13 @@ export function Footer({ children, style }) {
  * pinned footer. Pass `scroll={false}` when the child is its own list.
  */
 export function Screen({
-  title, subtitle, root, onBack, right, headerContent, header,
+  title, subtitle, root, onBack, right, leading, headerContent, header,
   scroll = true, refreshing, onRefresh, footer, children, contentStyle, scrollRef, statusBar,
 }) {
   const { ui, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const top = header !== undefined ? header : title ? (
-    <Header title={title} subtitle={subtitle} root={root} onBack={onBack} right={right}>{headerContent}</Header>
+    <Header title={title} subtitle={subtitle} root={root} onBack={onBack} right={right} leading={leading}>{headerContent}</Header>
   ) : null;
 
   return (

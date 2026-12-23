@@ -4,7 +4,7 @@ import { createDrawerNavigator } from '@react-navigation/drawer';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { View, useWindowDimensions } from 'react-native';
 import Toast from 'react-native-toast-message';
-import { Bell, CircleUser, House, Package, Settings, Sprout, Store, Truck, Wallet } from 'lucide-react-native';
+import { Bell, CircleUser, House, LayoutDashboard, Package, Settings, Store, Truck, Wallet } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fontFamily } from '../theme/tokens';
@@ -157,7 +157,7 @@ const AppDrawer = () => {
         <Drawer.Screen
           name="SellerHome"
           component={SellerDashboard}
-          options={{ title: 'Seller console', drawerIcon: ({ color }) => <Sprout size={21} color={color} /> }}
+          options={{ title: 'Seller console', drawerIcon: ({ color }) => <LayoutDashboard size={21} color={color} /> }}
         />
       )}
 

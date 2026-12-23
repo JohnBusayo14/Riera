@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
-import { Sprout } from 'lucide-react-native';
+import { Image as ImageIcon } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { radius } from '../../theme/tokens';
 import { renderIcon } from './Button';
 
 /** Remote image that shows an icon instead of an empty box when it is missing or fails. */
-export function Photo({ uri, icon = Sprout, style, round = radius.md, iconSize = 26, label }) {
+export function Photo({ uri, icon = ImageIcon, style, round = radius.md, iconSize = 26, label }) {
   const { ui } = useTheme();
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [uri]);

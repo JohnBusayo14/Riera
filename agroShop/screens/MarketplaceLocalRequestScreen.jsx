@@ -4,19 +4,26 @@ import * as Location from 'expo-location';
 import MarketplaceDestinationStep from '../components/MarketplaceDestinationStep';
 import ReceiverStep from '../../order/components/ReceiverStep';
 import MarketplaceQuoteStep from '../components/MarketplaceQuoteStep';
+import { joinAddress, mapAddress, matchState } from '../../utils/nigeria';
 
 export default function MarketplaceLocalRequestScreen({ route, navigation, onBack }) {
   const { cartData } = route.params || {};
 
   // --- STATE MANAGEMENT ---
   const [ActiveStep, setActiveStep] = useState(1);
+  const [Locating, setLocating] = useState(false);
 
   const [FormData, setFormData] = useState({
     produce: 'Marketplace Purchase',
     weight: cartData?.totalWeight?.toString() || '0',
     items: cartData?.items || [],
     pickup: 'Agro Central Hub',
-    dropoff: 'Fetching location...',
+    // The doorstep in parts. `dropoff` is the whole address the order is sent with.
+    street: '',
+    town: '',
+    state: '',
+    landmark: '',
+    dropoff: '',
     latitude: null,
     longitude: null,
     receiverName: '',
@@ -24,68 +31,58 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
   });
 
   // --- LOCATION LOGIC ---
-  // Without GPS the address is typed by hand, so never leave the "fetching" placeholder behind.
-  const ClearPlaceholder = () => setFormData(Prev => ({ ...Prev, dropoff: Prev.dropoff === 'Fetching location...' ? '' : Prev.dropoff }));
-
+  // Fills in what the phone knows. The buyer can still correct every part.
   const GetUserLocation = async () => {
+    setLocating(true);
     try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return;
 
-      let { status } = await Location.requestForegroundPermissionsAsync();
-
-      if (status !== 'granted') {
-        ClearPlaceholder();
-        return;
-      }
-
-      let CurrentPos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-
-      let GeoResult = await Location.reverseGeocodeAsync({
+      const CurrentPos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const [Addr] = await Location.reverseGeocodeAsync({
         latitude: CurrentPos.coords.latitude,
         longitude: CurrentPos.coords.longitude,
       });
 
-      if (GeoResult.length === 0) ClearPlaceholder();
-      else {
-        const Addr = GeoResult[0];
-        const ReadableAddress = `${Addr.name || ''} ${Addr.street || ''}, ${Addr.city || Addr.subregion || ''}`.trim();
-
-        setFormData(Prev => ({
-          ...Prev,
-          dropoff: ReadableAddress,
-          latitude: CurrentPos.coords.latitude,
-          longitude: CurrentPos.coords.longitude
-        }));
-      }
+      setFormData((Prev) => ({
+        ...Prev,
+        street: Addr ? [Addr.streetNumber, Addr.street || Addr.name].filter(Boolean).join(' ') || Prev.street : Prev.street,
+        town: Addr?.district || Addr?.city || Addr?.subregion || Prev.town,
+        state: matchState(Addr?.region) || Prev.state,
+        latitude: CurrentPos.coords.latitude,
+        longitude: CurrentPos.coords.longitude,
+      }));
     } catch (Error) {
-      console.warn("Location Error:", Error);
-      ClearPlaceholder();
+      console.warn('Location Error:', Error);
+    } finally {
+      setLocating(false);
     }
   };
 
   useEffect(() => {
     GetUserLocation();
-    // fetchWalletBalance() logic here...
   }, []);
 
-  // An address typed by hand has no coordinates, and without them a driver cannot be priced.
+  // A typed address has no coordinates, and without them a driver cannot be priced.
   // Looked up while the buyer fills in the receiver. If it fails, the server tries next.
   const LocateTypedAddress = async (Address) => {
     try {
       const [Place] = await Location.geocodeAsync(`${Address}, Nigeria`);
       if (!Place) return;
-      setFormData(Prev => (Prev.dropoff === Address && !Prev.latitude
+      setFormData((Prev) => (mapAddress(Prev) === Address && !Prev.latitude
         ? { ...Prev, latitude: Place.latitude, longitude: Place.longitude }
         : Prev));
     } catch (Error) {
-      console.warn("Address lookup failed:", Error);
+      console.warn('Address lookup failed:', Error);
     }
   };
 
   // --- NAVIGATION ---
   const HandleNextStep = () => {
-    if (ActiveStep === 1 && !FormData.latitude) LocateTypedAddress(FormData.dropoff);
+    if (ActiveStep === 1) {
+      setFormData((Prev) => ({ ...Prev, dropoff: joinAddress(Prev) }));
+      if (!FormData.latitude) LocateTypedAddress(mapAddress(FormData));
+    }
     setActiveStep((s) => Math.min(3, s + 1));
   };
   const HandlePrevStep = () => {
@@ -102,6 +99,7 @@ export default function MarketplaceLocalRequestScreen({ route, navigation, onBac
         onNext={HandleNextStep}
         onBack={HandlePrevStep}
         onRefreshLocation={GetUserLocation}
+        locating={Locating}
       />
     );
   }

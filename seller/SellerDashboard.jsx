@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
 import {
-  BadgeCheck, ClipboardList, Lock, Package, PackagePlus, ShieldCheck, Sprout, TriangleAlert, WifiOff,
+  BadgeCheck, ClipboardList, Lock, Package, PackagePlus, ShieldCheck, TrendingUp, TriangleAlert, WifiOff,
 } from 'lucide-react-native';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -192,7 +192,7 @@ const SellerDashboard = ({ navigation }) => {
               ))}
             </RowGroup>
           ) : (
-            <Card><EmptyState icon={Sprout} title="No sales yet" body="Your best sellers show here after your first orders." style={{ paddingVertical: space.lg }} /></Card>
+            <Card><EmptyState icon={TrendingUp} title="No sales yet" body="Your best sellers show here after your first orders." style={{ paddingVertical: space.lg }} /></Card>
           )}
         </Section>
       ) : null}

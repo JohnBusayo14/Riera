@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Linking, View } from 'react-native';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import {
-  AlertOctagon, Check, CheckCircle2, Clock, FileText, MapPin, Phone, Plus, ShieldCheck, Sprout, Truck, Wallet, WifiOff,
+  AlertOctagon, Bike, Check, CheckCircle2, Clock, FileText, MapPin, Phone, Plus, ShieldCheck, Truck, Wallet, WifiOff,
 } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import apiClient from '../services/apiClient';
@@ -385,7 +385,7 @@ export default function TrackingScreen() {
         <Section title="Delivery">
           <RowGroup>
             <Row
-              icon={Sprout}
+              icon={Bike}
               tone="field"
               title={order.courierName ? `${order.courierName} delivers this order` : `${order.sellerName || 'The farmer'} delivers this order`}
               subtitle={order.courierName

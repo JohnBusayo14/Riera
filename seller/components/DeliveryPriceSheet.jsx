@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Lightbulb, Sprout } from 'lucide-react-native';
+import { Bike, Lightbulb, MapPinned } from 'lucide-react-native';
 import { CURRENCY, money, moneyShort } from '../../utils/format';
 import { Button, Card, Field, KeyValue, Notice, Sheet, TearLine, space } from '../../components/ui';
 
@@ -13,9 +13,10 @@ const parse = (text) => {
 
 /**
  * The farmer sets what delivery costs. That accepts the order and asks the buyer to pay.
- * `goods` is what the buyer pays for the goods, `current` the price already sent, `tip` the API's suggestion.
+ * `goods` is what the buyer pays for the goods, `current` the price already sent, `tip` the API's suggestion,
+ * `address` the buyer's doorstep, so the farmer prices the real trip.
  */
-export default function DeliveryPriceSheet({ visible, onClose, goods, current, tip, saving, onSend }) {
+export default function DeliveryPriceSheet({ visible, onClose, goods, current, tip, address, saving, onSend }) {
   const [text, setText] = useState('');
   const [error, setError] = useState(null);
 
@@ -44,6 +45,11 @@ export default function DeliveryPriceSheet({ visible, onClose, goods, current, t
       subtitle="The buyer sees this price and pays before you send anything."
       footer={<Button title={changing ? 'Send the new price' : 'Accept and ask for payment'} loading={saving} onPress={submit} />}
     >
+      {address || tip?.address ? (
+        <Notice tone="neutral" icon={MapPinned} title="Delivering to" style={{ marginBottom: space.lg }}>
+          {address || tip.address}
+        </Notice>
+      ) : null}
       <Field
         label="Delivery price"
         prefix={CURRENCY}
@@ -62,7 +68,7 @@ export default function DeliveryPriceSheet({ visible, onClose, goods, current, t
           </Notice>
         ) : null}
         {price === 0 ? (
-          <Notice tone="warning" icon={Sprout} title="You will bring the goods yourself">There is no fee to pay a driver with.</Notice>
+          <Notice tone="warning" icon={Bike} title="You will bring the goods yourself">There is no fee to pay a driver with.</Notice>
         ) : null}
         <Card>
           <KeyValue label="Goods" value={money(goods)} />

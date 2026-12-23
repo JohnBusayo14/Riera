@@ -1,10 +1,7 @@
 import React from 'react';
-import { 
-  User, Truck, MapPin, Package, Plus, ChevronLeft, 
-  Menu, Globe, Wallet, Settings, Search, Filter, 
-  Calendar, Bell, Shield, Moon, Sun, Headphones, 
-  Info, ChevronRight, Phone, MessageSquare, Sprout,
-  UtensilsCrossed 
+import {
+  Bell, Calendar, ChevronLeft, ChevronRight, Filter, Globe, Headphones, Info, MapPin, Menu, MessageSquare, Moon,
+  Package, Phone, Plus, Search, Settings, Shield, Store, Sun, Truck, User, UtensilsCrossed, Wallet,
 } from 'lucide-react-native';
 
 /**
@@ -86,7 +83,7 @@ const IconWrapper = (IconComponent, size = 22, colorOverride = null) => {
 
 export const Icons = {
   // Brand Anchors
-  Farmer: IconWrapper(Sprout, 22, BRAND.ForestGreen),
+  Farmer: IconWrapper(Store, 22, BRAND.ForestGreen),
   Wallet: IconWrapper(Wallet, 22, BRAND.ForestGreen),
   Kitchen: IconWrapper(UtensilsCrossed, 22, BRAND.AfricaKitchen),
   Plus: IconWrapper(Plus, 24, BRAND.White),
