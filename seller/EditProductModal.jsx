@@ -6,7 +6,7 @@ import apiClient from '../services/apiClient';
 import { pick } from '../utils/format';
 import { Button, Card, EmptyState, IconTile, Notice, Screen, SkeletonList, Text, Toggle, space } from '../components/ui';
 import ProductForm, {
-  MISSING_DETAILS, cleanUrls, emptyProduct, hasErrors, validateProduct,
+  MISSING_DETAILS, cleanUrls, emptyProduct, hasErrors, stockOf, validateProduct,
 } from './components/ProductForm';
 import { sendPhotos } from './components/productPhotos';
 
@@ -26,6 +26,7 @@ const toForm = (product) => {
     label: pick(g, 'label') || '',
     price: String(pick(g, 'price') ?? ''),
     weight: String(pick(g, 'weight') ?? ''),
+    stock: pick(g, 'stock') == null ? '' : String(pick(g, 'stock')),
   }));
   return {
     label: product.label || '',
@@ -92,6 +93,7 @@ const EditProductModal = ({ visible, onClose, productId, onUpdateSuccess }) => {
           Label: g.label,
           Price: parseFloat(g.price) || 0,
           Weight: parseFloat(g.weight) || 0,
+          Stock: stockOf(g),
           ImageUrl: images[0],
         })),
       });

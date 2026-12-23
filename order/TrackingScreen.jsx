@@ -214,9 +214,11 @@ export default function TrackingScreen() {
       Toast.show({ type: 'success', text1: 'Payment received', text2: 'We hold your money until you have the goods.' });
     } catch (error) {
       const changed = error.response?.status === 409;
+      const soldOut = (error.response?.data?.code || error.response?.data?.Code) === 'OUT_OF_STOCK';
       Toast.show({
         type: 'error',
-        text1: changed ? 'The price has changed' : "We couldn't take the payment",
+        visibilityTime: soldOut ? 7000 : undefined,
+        text1: changed ? 'The price has changed' : soldOut ? 'Sold out. You were not charged' : "We couldn't take the payment",
         text2: changed ? 'You were not charged. Check the new total and pay again.' : error.response?.data?.message || 'Check your connection. If the order still asks you to pay, try again.',
       });
     } finally {

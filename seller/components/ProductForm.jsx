@@ -17,10 +17,14 @@ export const emptyProduct = () => ({
   description: '',
   category: 'Grains & Beans',
   imageUrls: [],
-  gauges: [{ label: '', price: '', weight: '' }],
+  gauges: [{ label: '', price: '', weight: '', stock: '' }],
 });
 
 const decimal = (text) => text.replace(',', '.').replace(/[^\d.]/g, '');
+const whole = (text) => text.replace(/\D/g, '').slice(0, 7);
+
+/** What the API stores for a typed quantity. */
+export const stockOf = (gauge) => (String(gauge.stock ?? '').trim() === '' ? null : parseInt(gauge.stock, 10));
 export const cleanUrls = (urls) => urls.map((u) => u.trim()).filter(Boolean);
 
 export const MISSING_DETAILS = 'Some details are missing. Check the fields marked in red.';
@@ -34,6 +38,10 @@ export const validateProduct = (form) => {
   form.gauges.forEach((g, i) => {
     if (!g.label.trim() || !(parseFloat(g.price) > 0) || !(parseFloat(g.weight) > 0)) {
       errors[`gauge${i}`] = 'Fill in the size, price and weight.';
+    } else if (stockOf(g) == null) {
+      errors[`gauge${i}`] = 'Enter how many you have. Enter 0 if you have none right now.';
+    } else if (stockOf(g) > 1000000) {
+      errors[`gauge${i}`] = 'Enter 1,000,000 or less.';
     }
   });
   return errors;
@@ -179,6 +187,16 @@ export default function ProductForm({ form, setForm, errors, setErrors, addsFee 
                     style={{ flex: 1, marginBottom: 0 }}
                   />
                 </View>
+                <Field
+                  label="How many you have"
+                  placeholder="e.g. 20"
+                  keyboardType="number-pad"
+                  value={String(gauge.stock ?? '')}
+                  onChangeText={(v) => setGauge(index, 'stock', whole(v))}
+                  right={<Text color="inkSoft">{gauge.label.trim() ? `× ${gauge.label.trim()}`.slice(0, 18) : 'in stock'}</Text>}
+                  hint="Buyers see how many are left. It goes down as they buy."
+                  style={{ marginTop: space.md, marginBottom: 0 }}
+                />
                 {error ? (
                   <Text variant="small" color="danger" style={{ marginTop: space.sm }} accessibilityLiveRegion="polite">{error}</Text>
                 ) : addsFee && price > 0 ? (
@@ -189,7 +207,7 @@ export default function ProductForm({ form, setForm, errors, setErrors, addsFee 
               </Card>
             );
           })}
-          <Button title="Add another size" icon={Plus} variant="secondary" onPress={() => update({ gauges: [...form.gauges, { label: '', price: '', weight: '' }] })} />
+          <Button title="Add another size" icon={Plus} variant="secondary" onPress={() => update({ gauges: [...form.gauges, { label: '', price: '', weight: '', stock: '' }] })} />
         </View>
       </Section>
     </>

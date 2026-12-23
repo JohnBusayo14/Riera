@@ -18,11 +18,12 @@ import FilterModal from '../components/FilterModal';
 import TierPill from '../components/TierPill';
 import { BasketItem, BasketSummary } from '../components/BasketItem';
 import {
-  Avatar, Button, Card, ChipRow, EmptyState, IconButton, KeyValue, MAX_WIDTH, Notice, Photo, Row, RowGroup, Screen,
+  Avatar, Button, Card, ChipRow, EmptyState, IconButton, KeyValue, MAX_WIDTH, Notice, Photo, Pill, Row, RowGroup, Screen,
   SearchField, Sheet, Skeleton, SkeletonList, Text, radius, shadow, space,
 } from '../../components/ui';
 import { money, moneyShort } from '../../utils/format';
 import { getValidUri } from '../../utils/helpers';
+import { firstAvailable, isSoldOut, leftLabel, leftOf, maxQty } from '../../utils/stock';
 
 const STATIC_CATEGORIES = ['All', 'Kitchen', 'Grains', 'Proteins', 'Oils & Spices', 'Vegetables', 'Beverages'];
 const NO_FILTERS = { Location: '', Category: 'All', MinPrice: null, MaxPrice: null };
@@ -49,7 +50,9 @@ function ProductCard({ product, width, index, inBasket, onPress, onAdd }) {
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const pressTo = (to) => { if (!reduceMotion) scale.value = withTiming(to, { duration: 110 }); };
 
-  const gauge = product.gauges?.[0];
+  const gauge = firstAvailable(product.gauges);
+  const soldOut = !!gauge && product.gauges.every(isSoldOut);
+  const left = soldOut ? null : leftLabel(gauge);
   const place = [product.sellerTown, product.distance != null ? `${product.distance} km` : null].filter(Boolean).join(' · ');
   return (
     <Animated.View
@@ -64,12 +67,13 @@ function ProductCard({ product, width, index, inBasket, onPress, onAdd }) {
         onPressIn={() => pressTo(0.97)}
         onPressOut={() => pressTo(1)}
         accessibilityRole="button"
-        accessibilityLabel={`${product.label} from ${product.sellerName}, ${gauge ? money(gauge.price) : 'no price yet'}`}
+        accessibilityLabel={`${product.label} from ${product.sellerName}, ${soldOut ? 'sold out' : gauge ? money(gauge.price) : 'no price yet'}`}
       >
         <Card padded={false} style={{ overflow: 'hidden' }}>
           <View>
-            <Photo uri={getValidUri(product.images[0])} icon={Store} round={0} iconSize={28} label={product.label} style={{ height: Math.round(width * 0.72) }} />
+            <Photo uri={getValidUri(product.images[0])} icon={Store} round={0} iconSize={28} label={product.label} style={{ height: Math.round(width * 0.72), opacity: soldOut ? 0.55 : 1 }} />
             <View style={{ position: 'absolute', top: space.sm, left: space.sm }}><TierPill tier={product.sellerTier} /></View>
+            {soldOut ? <View style={{ position: 'absolute', bottom: space.sm, left: space.sm }}><Pill label="Sold out" tone="danger" /></View> : null}
           </View>
           <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md }}>
             <Text variant="smallStrong" numberOfLines={1}>{product.label}</Text>
@@ -91,14 +95,17 @@ function ProductCard({ product, width, index, inBasket, onPress, onAdd }) {
             {/* Room on the right for the basket button, which sits outside the card's press area */}
             <View style={{ marginTop: space.sm, paddingRight: 44 }}>
               <Text variant="figure" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 18, lineHeight: 21 }}>{gauge ? moneyShort(gauge.price) : 'Ask seller'}</Text>
-              <Text variant="label" color="inkSoft" numberOfLines={1}>{gauge ? `per ${gauge.weight} kg` : 'No sizes listed'}</Text>
+              <Text variant="label" color="inkSoft" numberOfLines={1}>
+                {gauge ? `per ${gauge.weight} kg` : 'No sizes listed'}
+                {left ? <Text variant="label" color={leftOf(gauge) <= 5 ? 'warning' : 'inkSoft'}>{` · ${left}`}</Text> : null}
+              </Text>
             </View>
           </View>
         </Card>
       </Pressable>
       </Animated.View>
       {/* Outside the card's own press area, so each button is reachable by screen readers. */}
-      {gauge ? (
+      {gauge && !soldOut ? (
         <Animated.View key={inBasket ? 'in' : 'out'} entering={ZoomIn.duration(180)} style={{ position: 'absolute', right: space.sm, bottom: space.sm }}>
           <IconButton
             icon={inBasket ? Check : Plus}
@@ -281,7 +288,7 @@ export default function ShopHomeScreen({ navigation, route }) {
 
   // ─── CART LOGIC — unchanged ───────────────────────────────────────────────────
   const addToCart = (product, gauge, qty = 1) => {
-    if (!gauge || !product.gauges?.length) { setSelectedProduct(product); return; }
+    if (!gauge || !product.gauges?.length || isSoldOut(gauge)) { setSelectedProduct(product); return; }
     if (cart.length > 0 && cart[0].sellerId !== product.sellerId) {
       setPendingItem({ product, gauge, qty });
       setShowSellerConflict(true);
@@ -293,28 +300,36 @@ export default function ShopHomeScreen({ navigation, route }) {
   const executeAddToCart = (product, gauge, qty) => {
     const cartId = `${product.id}-${gauge.id}`;
     const alreadyIn = addedToCartItems.has(cartId);
+    // Never more than the farmer has. The server checks again when the order is placed.
+    const most = maxQty(gauge);
+    const had = cart.find(i => i.cartId === cartId)?.qty || 0;
+    const wanted = Math.min(had + qty, most);
+    if (wanted <= had) {
+      Toast.show({ type: 'info', text1: `Only ${most} left`, text2: `Your basket already has all of ${product.label} (${gauge.weight} kg).` });
+      return;
+    }
     setCart(prev => {
       const existing = prev.find(i => i.cartId === cartId);
-      if (existing) return prev.map(i => i.cartId === cartId ? { ...i, qty: i.qty + qty } : i);
+      if (existing) return prev.map(i => i.cartId === cartId ? { ...i, qty: wanted, max: most } : i);
       return [...prev, {
         cartId, productId: product.id, sellerId: product.sellerId,
         sellerName: product.sellerName, gaugeId: gauge.id,
         name: product.label, price: gauge.price, weight: gauge.weight,
-        image: product.images[0], qty,
+        image: product.images[0], qty: wanted, max: most,
       }];
     });
     setAddedToCartItems(prev => new Set(prev).add(cartId));
     Toast.show({
-      type: 'success',
-      text1: alreadyIn ? 'Basket updated' : 'Added to basket',
-      text2: `${qty} x ${product.label} (${gauge.weight} kg)`,
+      type: wanted < had + qty ? 'info' : 'success',
+      text1: wanted < had + qty ? `Only ${most} left` : alreadyIn ? 'Basket updated' : 'Added to basket',
+      text2: `${wanted - had} x ${product.label} (${gauge.weight} kg)`,
       visibilityTime: 2200,
     });
   };
 
   const updateCartQty = (cartId, delta) => {
     setCart(prev => prev.map(item =>
-      item.cartId === cartId ? { ...item, qty: Math.max(1, item.qty + delta) } : item
+      item.cartId === cartId ? { ...item, qty: Math.min(item.max ?? 999, Math.max(1, item.qty + delta)) } : item
     ));
   };
 

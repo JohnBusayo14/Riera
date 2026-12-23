@@ -21,7 +21,7 @@ export function BasketItem({ item, quantity, onQuantity, onRemove, divider }) {
           <IconButton icon={<Trash2 size={19} color={ui.inkSoft} />} label={`Remove ${item.name}`} variant="ghost" size={40} onPress={onRemove} style={{ marginTop: -8, marginRight: -8 }} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.sm }}>
-          <Quantity value={quantity} onChange={onQuantity} />
+          <Quantity value={quantity} onChange={onQuantity} max={item.max ?? 999} />
           <Text variant="figure">{money(item.price * quantity)}</Text>
         </View>
       </View>

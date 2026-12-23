@@ -5,7 +5,7 @@ import apiClient from '../services/apiClient';
 import { pick } from '../utils/format';
 import { Button, Notice, Screen, space } from '../components/ui';
 import ProductForm, {
-  MISSING_DETAILS, PLATFORM_FEE, cleanUrls, emptyProduct, hasErrors, validateProduct,
+  MISSING_DETAILS, PLATFORM_FEE, cleanUrls, emptyProduct, hasErrors, stockOf, validateProduct,
 } from './components/ProductForm';
 import { sendPhotos } from './components/productPhotos';
 
@@ -40,6 +40,7 @@ const AddProduct = ({ navigation }) => {
           // The platform fee goes on top, so the seller earns the price they typed.
           Price: (parseFloat(g.price) || 0) * (1 + PLATFORM_FEE),
           Weight: parseFloat(g.weight) || 0,
+          Stock: stockOf(g),
           ImageUrl: images[0],
         })),
       });

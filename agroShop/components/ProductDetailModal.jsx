@@ -9,6 +9,7 @@ import {
 } from '../../components/ui';
 import { money, moneyShort, timeAgo } from '../../utils/format';
 import { getValidUri } from '../../utils/helpers';
+import { firstAvailable, isSoldOut, leftLabel, leftOf, maxQty } from '../../utils/stock';
 
 function Stars({ rating, size = 15 }) {
   const { ui } = useTheme();
@@ -23,12 +24,15 @@ function Stars({ rating, size = 15 }) {
 
 function SizeOption({ gauge, selected, onPress }) {
   const { ui } = useTheme();
+  const soldOut = isSoldOut(gauge);
+  const left = leftLabel(gauge);
   return (
     <Pressable
       onPress={onPress}
+      disabled={soldOut}
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      accessibilityLabel={`${gauge.weight} kilograms, ${money(gauge.price)}`}
+      accessibilityState={{ checked: selected, disabled: soldOut }}
+      accessibilityLabel={`${gauge.weight} kilograms, ${money(gauge.price)}${left ? `, ${left}` : ''}`}
       style={{
         minWidth: 104,
         flexGrow: 1,
@@ -37,12 +41,13 @@ function SizeOption({ gauge, selected, onPress }) {
         borderRadius: radius.md,
         borderWidth: selected ? 2 : 1,
         borderColor: selected ? ui.link : ui.line,
-        backgroundColor: ui.surface,
+        backgroundColor: soldOut ? ui.sunken : ui.surface,
       }}
     >
       <Text variant="bodyStrong">{`${gauge.weight} kg`}</Text>
-      <Text variant="figure" color="link" numberOfLines={1} adjustsFontSizeToFit>{money(gauge.price)}</Text>
+      <Text variant="figure" color={soldOut ? 'inkFaint' : 'link'} numberOfLines={1} adjustsFontSizeToFit>{money(gauge.price)}</Text>
       <Text variant="label" color="inkSoft">{`${money(gauge.price / gauge.weight)} per kg`}</Text>
+      {left ? <Text variant="label" color={soldOut ? 'danger' : leftOf(gauge) <= 5 ? 'warning' : 'success'} style={{ marginTop: 2 }}>{left}</Text> : null}
     </Pressable>
   );
 }
@@ -113,7 +118,8 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
     if (visible) {
 
       if (product?.gauges?.length > 0) {
-        setSelectedGauge(product.gauges[0]);
+        const start = firstAvailable(product.gauges);
+        setSelectedGauge(isSoldOut(start) ? null : start);
       }
 
       if (product?.sellerId) {
@@ -138,6 +144,9 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
   const { ui } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   if (!product) return null;
+
+  // Every size sold out: the farmer has none of this product right now.
+  const soldOutAll = product.gauges?.length > 0 && product.gauges.every(isSoldOut);
 
   const handleAddToCart = () => {
     if (selectedGauge) {
@@ -196,7 +205,7 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
             <Text variant="label" color="inkSoft">Total</Text>
             <Text variant="title" numberOfLines={1} adjustsFontSizeToFit>{money(selectedGauge ? selectedGauge.price * quantity : 0)}</Text>
           </View>
-          <Button title="Add to basket" icon={ShoppingBasket} disabled={!selectedGauge} onPress={handleAddToCart} style={{ flexShrink: 0 }} />
+          <Button title={soldOutAll ? 'Sold out' : 'Add to basket'} icon={ShoppingBasket} disabled={!selectedGauge || soldOutAll} onPress={handleAddToCart} style={{ flexShrink: 0 }} />
         </View>
       )}
     >
@@ -260,7 +269,7 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
         <Section title="Choose a size">
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {product.gauges.map((gauge) => (
-              <SizeOption key={gauge.id} gauge={gauge} selected={selectedGauge?.id === gauge.id} onPress={() => setSelectedGauge(gauge)} />
+              <SizeOption key={gauge.id} gauge={gauge} selected={selectedGauge?.id === gauge.id} onPress={() => { setSelectedGauge(gauge); setQuantity((q) => Math.max(1, Math.min(q, maxQty(gauge)))); }} />
             ))}
           </View>
         </Section>
@@ -270,7 +279,7 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xl }}>
         <Text variant="heading">How many?</Text>
-        <Quantity value={quantity} onChange={setQuantity} />
+        <Quantity value={quantity} onChange={setQuantity} max={selectedGauge ? Math.max(1, maxQty(selectedGauge)) : 999} />
       </View>
 
       <Notice tone="success" icon={Truck} title="Doorstep delivery" style={{ marginTop: space.xl }}>

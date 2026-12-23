@@ -41,7 +41,7 @@ export default function UploadTile({ label, hint, icon, uri, onPress, onClear, e
             ) : <Text variant="small" color="inkSoft">{hint || 'Tap to choose a photo'}</Text>}
           </View>
         </Pressable>
-        {uri && !disabled ? (
+        {uri && onClear && !disabled ? (
           <IconButton icon={X} label={`Remove photo: ${label}`} variant="ghost" size={44} onPress={onClear} />
         ) : null}
       </View>

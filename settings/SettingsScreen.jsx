@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { pick } from '../utils/format';
 import ProfessionalModal from '../components/ProfessionalModal';
+import ShopPhotoRow from '../seller/components/ShopPhotoRow';
 import { Avatar, BRAND, Button, Card, Row, RowGroup, Screen, Section, Text, space } from '../components/ui';
 
 export default function SettingsScreen({ route }) {
@@ -19,6 +20,7 @@ export default function SettingsScreen({ route }) {
   // Shown both as the Account tab and as a page in the drawer.
   const isTab = route?.name === 'SettingsTab';
   const isDriver = (pick(currentUser, 'role') || '').toUpperCase() === 'DRIVER';
+  const isSeller = (pick(currentUser, 'role') || '').toUpperCase() === 'SELLER';
   const name = pick(currentUser, 'name') || 'Your account';
 
   const signOut = async () => {
@@ -41,6 +43,14 @@ export default function SettingsScreen({ route }) {
         </View>
         <ChevronRight size={20} color={ui.onFieldSoft} />
       </Card>
+
+      {isSeller ? (
+        <Section title="Your shop">
+          <RowGroup>
+            <ShopPhotoRow name={pick(currentUser, 'businessName') || name} />
+          </RowGroup>
+        </Section>
+      ) : null}
 
       <Section title="Your app">
         <RowGroup>

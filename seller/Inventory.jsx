@@ -22,6 +22,28 @@ const priceLabel = (product) => {
   return low === high ? money(low) : `${money(low)} to ${money(high)}`;
 };
 
+/** "12 left", "Sold out", or a nudge when the seller never said how many they have. */
+const leftLabel = (left) => (left == null ? 'Add how many' : left === 0 ? 'Sold out' : `${left} left`);
+
+/** One line per size, so a seller sees at a glance what is running out. */
+function Remaining({ sizes }) {
+  if (!sizes?.length) return null;
+  return (
+    <View style={{ marginTop: space.xs, gap: 2 }}>
+      {sizes.slice(0, 3).map((s, i) => {
+        const left = s.left ?? s.Left ?? null;
+        return (
+          <Text key={i} variant="small" color={left === 0 ? 'danger' : left == null ? 'inkFaint' : 'inkSoft'} numberOfLines={1}>
+            {sizes.length > 1 ? `${s.label || s.Label}: ` : ''}
+            <Text variant="smallStrong" color={left === 0 ? 'danger' : left == null ? 'inkFaint' : 'ink'}>{leftLabel(left)}</Text>
+          </Text>
+        );
+      })}
+      {sizes.length > 3 ? <Text variant="small" color="inkFaint">{`and ${sizes.length - 3} more sizes`}</Text> : null}
+    </View>
+  );
+}
+
 // The API sends a placeholder address when a product has no photo.
 const thumbnail = (product) => (/placeholder/.test(product.thumbnail || '') ? null : getValidUri(product.thumbnail || product.imageUrl));
 
@@ -115,6 +137,7 @@ const Inventory = ({ navigation }) => {
               <Text variant="bodyStrong" color="link">{priceLabel(item)}</Text>
               {item.isAvailable === false ? <Pill label="Hidden" /> : null}
             </View>
+            <Remaining sizes={item.sizes} />
           </View>
         </Pressable>
         <IconButton icon={<Trash2 size={19} color={ui.inkSoft} />} label={`Remove ${item.label}`} variant="ghost" size={44} onPress={() => setToRemove(item)} />

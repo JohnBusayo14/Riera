@@ -112,6 +112,10 @@ export default function MarketplaceQuoteStep({
     } catch (Err) {
       console.error("Checkout Error:", Err);
       const serverMsg = Err.response?.data?.message || Err.response?.data?.Message;
+      if ((Err.response?.data?.code || Err.response?.data?.Code) === 'OUT_OF_STOCK') {
+        Toast.show({ type: 'error', text1: 'Not enough left', text2: serverMsg, visibilityTime: 6000 });
+        return;
+      }
       if ((Err.response?.data?.code || Err.response?.data?.Code) === 'LOW_BALANCE') {
         Toast.show({ type: 'error', text1: 'Top up your wallet first', text2: serverMsg });
         await FetchBackendQuote();

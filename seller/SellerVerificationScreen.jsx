@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { BadgeCheck, Clock, IdCard, Lock, ShieldCheck, User, XCircle } from 'lucide-react-native';
+import { BadgeCheck, Clock, IdCard, Lock, ShieldCheck, Store, User, XCircle } from 'lucide-react-native';
 import apiClient from '../services/apiClient';
 import UploadTile from '../components/UploadTile';
 import { pickImage, toUpload } from '../utils/pickImage';
+import { getValidUri } from '../utils/helpers';
+import { fetchShopPhoto, saveShopPhoto } from './components/shopPhoto';
 import { Button, Chip, EmptyState, Field, Notice, Screen, Section, SkeletonList, space } from '../components/ui';
 
 // `id` is stored and shown to the admin who checks the documents.
@@ -21,7 +23,9 @@ export default function SellerVerificationScreen({ navigation }) {
 
   const [idType, setIdType] = useState('NIN');
   const [idNumber, setIdNumber] = useState('');
-  const [photos, setPhotos] = useState({ profile: null, front: null, back: null });
+  const [photos, setPhotos] = useState({ shop: null, profile: null, front: null, back: null });
+  // The shop photo already saved, if any. Buyers see it, so a seller can't be checked without one.
+  const [savedShopPhoto, setSavedShopPhoto] = useState(null);
   const [errors, setErrors] = useState({});
   const [problem, setProblem] = useState('');
 
@@ -50,9 +54,10 @@ export default function SellerVerificationScreen({ navigation }) {
   }, []);
 
   useEffect(() => { fetchStatus(); }, [fetchStatus]);
+  useEffect(() => { fetchShopPhoto().then(setSavedShopPhoto).catch(() => {}); }, []);
 
   const addPhoto = async (key) => {
-    const uri = await pickImage({ square: key === 'profile', quality: 0.5 });
+    const uri = await pickImage({ square: key === 'profile' || key === 'shop', quality: key === 'shop' ? 0.7 : 0.5 });
     if (!uri) return;
     setPhotos((p) => ({ ...p, [key]: uri }));
     setErrors((e) => ({ ...e, [key]: undefined }));
@@ -62,6 +67,7 @@ export default function SellerVerificationScreen({ navigation }) {
     const found = {};
     if (isNin && idNumber.length !== 11) found.idNumber = 'Enter all 11 digits of your NIN.';
     else if (!idNumber.trim()) found.idNumber = `Enter your ${isPassport ? 'passport' : 'licence'} number.`;
+    if (!photos.shop && !savedShopPhoto) found.shop = 'Add a photo of your shop or farm.';
     if (!photos.profile) found.profile = 'Add a photo of your face.';
     if (!photos.front) found.front = `Add the ${isPassport ? 'photo page' : 'front'}.`;
     if (!isPassport && !isNin && !photos.back) found.back = 'Add the back.';
@@ -71,6 +77,12 @@ export default function SellerVerificationScreen({ navigation }) {
 
     setLoading(true);
     try {
+      // Saved first: we refuse to check a seller without one.
+      if (photos.shop) {
+        setSavedShopPhoto(await saveShopPhoto(photos.shop));
+        setPhotos((p) => ({ ...p, shop: null }));
+      }
+
       const data = new FormData();
       data.append('IdType', idType);
       data.append('IdNumber', idNumber.trim());
@@ -146,7 +158,19 @@ export default function SellerVerificationScreen({ navigation }) {
         />
       </Section>
 
-      <Section title="Photos">
+      <Section title="Your shop">
+        <UploadTile
+          label="Shop photo"
+          hint="Your stall, shop or farm. Buyers see it beside your shop name."
+          icon={Store}
+          uri={photos.shop || getValidUri(savedShopPhoto)}
+          error={errors.shop}
+          onPress={() => addPhoto('shop')}
+          onClear={photos.shop ? () => setPhotos((p) => ({ ...p, shop: null })) : undefined}
+        />
+      </Section>
+
+      <Section title="Photos for checking">
         <View style={{ gap: space.md }}>
           <UploadTile label="Your face" hint="Good light, no hat or sunglasses" icon={User} uri={photos.profile} error={errors.profile} onPress={() => addPhoto('profile')} onClear={() => setPhotos((p) => ({ ...p, profile: null }))} />
           <UploadTile label={isPassport ? 'Passport photo page' : `${documentName}, front`} hint="All four corners showing" icon={IdCard} uri={photos.front} error={errors.front} onPress={() => addPhoto('front')} onClear={() => setPhotos((p) => ({ ...p, front: null }))} />
@@ -156,7 +180,7 @@ export default function SellerVerificationScreen({ navigation }) {
         </View>
       </Section>
 
-      <Notice icon={Lock} tone="neutral" style={{ marginTop: space.lg }}>We use these to check who you are. Buyers may see your photo on your farm page, but not your ID.</Notice>
+      <Notice icon={Lock} tone="neutral" style={{ marginTop: space.lg }}>Only our team sees your face photo and ID. Buyers see your shop photo.</Notice>
     </Screen>
   );
 }
