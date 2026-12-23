@@ -17,7 +17,7 @@ export default function CheckoutTypeModal({ visible, onClose, onSelect }) {
   return (
     <Sheet visible={visible} onClose={onClose} title="Where is it going?">
       <RowGroup>
-        <Row icon={Truck} tone="success" title="Within Nigeria" subtitle="Delivered by road to your address" onPress={() => handleSelection('local')} />
+        <Row icon={Truck} tone="success" title="Within Nigeria" subtitle="Delivered to your doorstep" onPress={() => handleSelection('local')} />
         {/* Export is not offered yet. */}
         <Row icon={Plane} title="Outside Nigeria" subtitle="Not available yet" disabled />
       </RowGroup>

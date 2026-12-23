@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { useFocusEffect } from '@react-navigation/native';
-import { CheckCircle2, ShieldCheck, Tag, WifiOff, X } from 'lucide-react-native';
+import { CheckCircle2, ShieldCheck, Tag, Wallet, WifiOff, X } from 'lucide-react-native';
 import apiClient from '../../services/apiClient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import StepScreen from '../../order/components/StepScreen';
@@ -19,6 +19,8 @@ export default function MarketplaceQuoteStep({
   const [IsSubmitting, SetIsSubmitting] = useState(false);
   const [ErrorMessage, SetErrorMessage] = useState(null);
   const [QuoteData, SetQuoteData] = useState(null);
+  // null until loaded. The API checks again, so a failed load never blocks the order.
+  const [Balance, SetBalance] = useState(null);
 
   const [ShowCouponField, SetShowCouponField] = useState(false);
   const [CouponInput, SetCouponInput] = useState('');
@@ -54,9 +56,13 @@ export default function MarketplaceQuoteStep({
         }))
       };
 
-      const QuoteRes = await apiClient.post('/orders/quote', Payload);
+      const [QuoteRes, WalletRes] = await Promise.all([
+        apiClient.post('/orders/quote', Payload),
+        apiClient.get('/wallet/balance').catch(() => null),
+      ]);
 
       SetQuoteData(QuoteRes.data);
+      SetBalance(WalletRes ? Number(WalletRes.data?.balance) || 0 : null);
       SetErrorMessage(null);
     } catch (Err) {
       SetErrorMessage(Err.response?.data?.message || Err.response?.data?.Message || 'Check your connection and try again.');
@@ -106,6 +112,11 @@ export default function MarketplaceQuoteStep({
     } catch (Err) {
       console.error("Checkout Error:", Err);
       const serverMsg = Err.response?.data?.message || Err.response?.data?.Message;
+      if ((Err.response?.data?.code || Err.response?.data?.Code) === 'LOW_BALANCE') {
+        Toast.show({ type: 'error', text1: 'Top up your wallet first', text2: serverMsg });
+        await FetchBackendQuote();
+        return;
+      }
       if (Err.response?.status === 409) {
         // The price went up since it was shown, so show the new one.
         Toast.show({ type: 'error', text1: 'The price has changed', text2: 'Check the new price and order again.' });
@@ -145,6 +156,9 @@ export default function MarketplaceQuoteStep({
   const TotalAmount = Math.max(0, ItemSubtotal - DiscountAmount);
 
   const Address = form?.destinationAddress || form?.dropoff || form?.deliveryAddress;
+  // The farmer only gets orders the buyer can pay for, so the goods total must already be in the wallet
+  const ShortBy = Balance == null ? 0 : Math.max(0, Math.ceil((TotalAmount - Balance) * 100) / 100);
+  const TopUp = () => navigation.navigate('AddFunds', { amount: ShortBy });
   const RemoveCoupon = () => { SetAppliedCoupon(null); SetShowCouponField(false); SetCouponInput(''); };
 
   return (
@@ -156,7 +170,9 @@ export default function MarketplaceQuoteStep({
       onBack={onBack || onEdit}
       refreshing={IsLoading && !!QuoteData}
       onRefresh={FetchBackendQuote}
-      footer={QuoteData ? <Button title="Place order" icon={CheckCircle2} loading={IsSubmitting} onPress={HandleFinalSubmit} /> : null}
+      footer={!QuoteData ? null : ShortBy > 0
+        ? <Button title={`Top up ${money(ShortBy)}`} icon={Wallet} onPress={TopUp} />
+        : <Button title="Place order" icon={CheckCircle2} loading={IsSubmitting} onPress={HandleFinalSubmit} />}
     >
       {IsLoading && !QuoteData ? (
         <SkeletonList count={3} height={130} />
@@ -167,7 +183,7 @@ export default function MarketplaceQuoteStep({
           <Card>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md }}>
               <View style={{ flex: 1 }}>
-                <Text variant="label" color="inkSoft">Deliver to</Text>
+                <Text variant="label" color="inkSoft">Doorstep delivery to</Text>
                 <Text variant="bodyStrong">{Address}</Text>
                 {form.receiverName ? <Text variant="small" color="inkSoft" style={{ marginTop: 2 }}>{[form.receiverName, form.receiverPhone].filter(Boolean).join(', ')}</Text> : null}
               </View>
@@ -203,9 +219,15 @@ export default function MarketplaceQuoteStep({
             <RowGroup><Row icon={Tag} title="Add a promo code" onPress={() => SetShowCouponField(true)} /></RowGroup>
           )}
 
-          <Notice tone="success" icon={ShieldCheck} title="You pay nothing now">
-            The farmer accepts your order and sets the delivery price. Then you see the full total and decide whether to pay.
-          </Notice>
+          {ShortBy > 0 ? (
+            <Notice tone="warning" icon={Wallet} title={`Top up ${money(ShortBy)} to send this order`}>
+              {`The farmer only gets orders that can be paid, so you need ${money(TotalAmount)} in your wallet. You have ${money(Balance)}. Nothing is taken until you pay.`}
+            </Notice>
+          ) : (
+            <Notice tone="success" icon={ShieldCheck} title="Nothing is taken from your wallet yet">
+              The farmer accepts your order and sets the delivery price. Then you see the full total and decide whether to pay.
+            </Notice>
+          )}
         </View>
       )}
     </StepScreen>

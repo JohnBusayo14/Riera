@@ -111,8 +111,8 @@ export function Screen({
   );
 }
 
-/** Bottom sheet. Tapping the scrim or the close button dismisses it. */
-export function Sheet({ visible, onClose, title, subtitle, children, footer, scroll = true, dismissable = true }) {
+/** Bottom sheet. Tapping the scrim or the close button dismisses it. `scrollRef` reaches its scroll view. */
+export function Sheet({ visible, onClose, title, subtitle, children, footer, scroll = true, dismissable = true, scrollRef }) {
   const { ui } = useTheme();
   const insets = useSafeAreaInsets();
   const padding = { paddingHorizontal: space.gutter, paddingBottom: footer ? space.lg : insets.bottom + space.xl };
@@ -152,7 +152,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer, scr
             {dismissable ? <IconButton icon={X} label="Close" variant="ghost" size={44} onPress={onClose} /> : null}
           </View>
           {scroll ? (
-            <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={padding}>
+            <ScrollView ref={scrollRef} style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={padding}>
               {children}
             </ScrollView>
           ) : (

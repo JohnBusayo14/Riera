@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { ChevronRight, MessageCircle, ShoppingBasket, Star } from 'lucide-react-native';
+import { ChevronRight, MessageCircle, ShoppingBasket, Star, Store, Truck } from 'lucide-react-native';
 import { useTheme } from '../../context/ThemeContext';
 import apiClient from '../../services/apiClient';
 import TierPill from './TierPill';
 import {
-  Avatar, Button, Card, MAX_WIDTH, Photo, Quantity, Section, Sheet, Skeleton, Text, radius, space,
+  Avatar, Button, Card, MAX_WIDTH, Notice, Photo, Quantity, Section, Sheet, Skeleton, Text, radius, space,
 } from '../../components/ui';
-import { money, timeAgo } from '../../utils/format';
+import { money, moneyShort, timeAgo } from '../../utils/format';
 import { getValidUri } from '../../utils/helpers';
 
 function Stars({ rating, size = 15 }) {
@@ -53,7 +53,22 @@ function SizeOption({ gauge, selected, onPress }) {
 
 const DESCRIPTION_PREVIEW_LENGTH = 150;
 
-export default function ProductDetailModal({ visible, product, onClose, onAddToCart, onVisitSeller }) {
+/** One of the shop's other products. Tapping it opens it in the same sheet. */
+function ShopProduct({ product, width, onPress }) {
+  const gauge = product.gauges?.[0];
+  return (
+    <Card padded={false} onPress={onPress} accessibilityLabel={`${product.label}, ${gauge ? money(gauge.price) : 'no price yet'}`} style={{ width, overflow: 'hidden' }}>
+      <Photo uri={getValidUri(product.images?.[0])} round={0} iconSize={28} style={{ height: width * 0.72 }} />
+      <View style={{ padding: space.sm }}>
+        <Text variant="smallStrong" numberOfLines={1}>{product.label}</Text>
+        <Text variant="label" color="inkSoft" numberOfLines={1}>{gauge ? `${moneyShort(gauge.price)} per ${gauge.weight} kg` : 'No sizes listed'}</Text>
+      </View>
+    </Card>
+  );
+}
+
+export default function ProductDetailModal({ visible, product, onClose, onAddToCart, onVisitSeller, shopProducts = [], onOpenProduct }) {
+  const scrollRef = useRef(null);
 
   const [selectedGauge, setSelectedGauge] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -104,6 +119,11 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
       if (product?.sellerId) {
         fetchSellerReviews(product.sellerId);
       }
+      // Another product from the shop opens in the same sheet, so start it from the top
+      setQuantity(1);
+      setDescriptionExpanded(false);
+      setCurrentImageIndex(0);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
     } else {
 
       setSelectedGauge(null);
@@ -159,14 +179,17 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
   const displayedReviews = reviewsExpanded ? sellerReviews : sellerReviews.slice(0, 3);
 
   const photoWidth = Math.min(windowWidth, MAX_WIDTH) - space.gutter * 2;
+  const shopCardWidth = Math.floor((photoWidth - space.sm) / 2);
+  const place = [product.sellerTown, product.sellerState].filter(Boolean).join(', ') || 'Nigeria';
   const reviewCount = sellerReviews.length || product.reviewCount || 0;
 
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
+      scrollRef={scrollRef}
       title={product.label}
-      subtitle={product.category}
+      subtitle={`${product.category} from ${product.sellerName}`}
       footer={(
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <View style={{ flex: 1 }}>
@@ -196,6 +219,26 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
           ))}
         </View>
       ) : null}
+
+      <Card
+        onPress={onVisitSeller ? () => onVisitSeller(product) : undefined}
+        accessibilityLabel={onVisitSeller ? `Visit ${product.sellerName}'s shop` : `Sold by ${product.sellerName}`}
+        style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}
+      >
+        <Avatar name={product.sellerName} size={46} />
+        <View style={{ flex: 1 }}>
+          <Text variant="label" color="inkSoft">Sold by</Text>
+          <Text variant="bodyStrong" numberOfLines={1}>{product.sellerName}</Text>
+          <Text variant="small" color="inkSoft" numberOfLines={1}>{place}</Text>
+        </View>
+        {product.sellerTier === 'Bronze' ? null : <TierPill tier={product.sellerTier} />}
+        {onVisitSeller ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+            <Text variant="smallStrong" color="link">Shop</Text>
+            <ChevronRight size={16} color={ui.link} />
+          </View>
+        ) : null}
+      </Card>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.lg }}>
         <Stars rating={Math.round(parseFloat(averageRating))} />
@@ -230,24 +273,25 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
         <Quantity value={quantity} onChange={setQuantity} />
       </View>
 
-      <Section title="Sold by">
-        <Card onPress={onVisitSeller ? () => onVisitSeller(product) : undefined} accessibilityLabel={`See everything from ${product.sellerName}`}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-            <Avatar name={product.sellerName} size={46} />
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong">{product.sellerName}</Text>
-              <Text variant="small" color="inkSoft">{[product.sellerTown, product.sellerState].filter(Boolean).join(', ') || 'Nigeria'}</Text>
-            </View>
-            {product.sellerTier === 'Bronze' ? null : <TierPill tier={product.sellerTier} />}
+      <Notice tone="success" icon={Truck} title="Doorstep delivery" style={{ marginTop: space.xl }}>
+        Your order comes to your door. The farmer sets the delivery price after you order, and you see it before you pay.
+      </Notice>
+
+      {shopProducts.length > 0 ? (
+        <Section title={`More from ${product.sellerName}`}>
+          <Text variant="small" color="inkSoft" style={{ marginTop: -space.sm, marginBottom: space.md }}>
+            One order comes from one shop, so add these to the same basket.
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+            {shopProducts.map((item) => (
+              <ShopProduct key={item.id} product={item} width={shopCardWidth} onPress={() => onOpenProduct?.(item)} />
+            ))}
           </View>
           {onVisitSeller ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: space.md }}>
-              <Text variant="smallStrong" color="link">See everything from this farm</Text>
-              <ChevronRight size={16} color={ui.link} />
-            </View>
+            <Button variant="soft" icon={Store} title="Visit the whole shop" onPress={() => onVisitSeller(product)} style={{ marginTop: space.md }} />
           ) : null}
-        </Card>
-      </Section>
+        </Section>
+      ) : null}
 
       <Section title="Seller reviews">
         {loadingReviews ? (

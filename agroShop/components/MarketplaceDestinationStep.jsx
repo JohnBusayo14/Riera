@@ -24,7 +24,7 @@ export default function MarketplaceDestinationStep({ Form, setForm, onNext, onBa
 
   return (
     <StepScreen
-      title="Where should we deliver?"
+      title="Where is your doorstep?"
       current={1}
       total={3}
       label="Address"
@@ -38,7 +38,7 @@ export default function MarketplaceDestinationStep({ Form, setForm, onNext, onBa
         />
       )}
     >
-      <Text color="inkSoft" style={{ marginBottom: space.xl }}>We use this address to work out the delivery price.</Text>
+      <Text color="inkSoft" style={{ marginBottom: space.xl }}>Your order is delivered to your door. The farmer uses this address to set the delivery price.</Text>
       <AutocompleteInput
         label="Delivery address"
         placeholder={IsFetching ? 'Finding your location' : 'Street, area and town'}

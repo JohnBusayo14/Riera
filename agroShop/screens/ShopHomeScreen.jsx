@@ -252,13 +252,13 @@ export default function ShopHomeScreen({ navigation, route }) {
       <Screen
         root={!currentSeller}
         title={currentSeller ? currentSeller.name : 'Market'}
-        subtitle={currentSeller ? `${displayedProducts.length} ${displayedProducts.length === 1 ? 'product' : 'products'} from this farm` : undefined}
+        subtitle={currentSeller ? `${displayedProducts.length} ${displayedProducts.length === 1 ? 'product' : 'products'} in this shop` : undefined}
         onBack={() => setCurrentSeller(null)}
         right={<IconButton icon={ShoppingBasket} label={`Basket, ${totalItems} items`} variant="secondary" badge={totalItems} onPress={() => setShowCart(true)} />}
         headerContent={(
           <View style={{ gap: space.md, marginTop: space.sm }}>
             <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <SearchField value={searchQuery} onChangeText={setSearchQuery} placeholder={currentSeller ? 'Search this farm' : 'Search produce'} style={{ flex: 1 }} />
+              <SearchField value={searchQuery} onChangeText={setSearchQuery} placeholder={currentSeller ? 'Search this shop' : 'Search produce'} style={{ flex: 1 }} />
               <IconButton icon={SlidersHorizontal} label={activeFilters ? `Filters, ${activeFilters} active` : 'Filters'} variant="secondary" size={52} badge={activeFilters} onPress={() => setIsFilterVisible(true)} />
             </View>
             {currentSeller ? null : (
@@ -389,6 +389,9 @@ export default function ShopHomeScreen({ navigation, route }) {
         product={selectedProduct}
         onClose={() => setSelectedProduct(null)}
         onVisitSeller={currentSeller ? undefined : visitSeller}
+        // Everything else the same shop sells, since one order comes from one shop
+        shopProducts={selectedProduct ? products.filter((p) => p.sellerId === selectedProduct.sellerId && p.id !== selectedProduct.id) : []}
+        onOpenProduct={setSelectedProduct}
         // Wait for the sheet to close; iOS cannot open a second modal over a closing one.
         onAddToCart={(product, gauge, qty) => { setSelectedProduct(null); setTimeout(() => addToCart(product, gauge, qty), 350); }}
       />

@@ -13,7 +13,8 @@ import AmountInput from './components/AmountInput';
 import PinPad, { PIN_LENGTH } from './components/PinPad';
 
 const MIN_AMOUNT = 1000;
-const masked = (bank) => `Account ending ${String(bank?.accountNumber || '').slice(-4)}`;
+// The whole number and the name on the account, so the person can check it before the money goes
+const accountLine = (bank) => [bank?.accountNumber, bank?.accountName].filter(Boolean).join(', ');
 
 export default function WithdrawFundsScreen({ navigation }) {
   const { ui } = useTheme();
@@ -162,7 +163,7 @@ export default function WithdrawFundsScreen({ navigation }) {
                 <Choice
                   icon={Landmark}
                   title={bank.bankName}
-                  subtitle={masked(bank)}
+                  subtitle={accountLine(bank)}
                   selected={selectedBank?.id === bank.id}
                   onPress={() => setSelectedBank(bank)}
                   style={{ flex: 1 }}
@@ -190,7 +191,8 @@ export default function WithdrawFundsScreen({ navigation }) {
         )}
       >
         <KeyValue label="To" value={selectedBank?.bankName} />
-        <KeyValue label="Account" value={`•••• ${String(selectedBank?.accountNumber || '').slice(-4)}`} />
+        <KeyValue label="Account number" value={selectedBank?.accountNumber} />
+        {selectedBank?.accountName ? <KeyValue label="Account name" value={selectedBank.accountName} /> : null}
         <PinPad
           value={pin}
           onChange={(v) => { setPin(v); setPinError(''); }}
@@ -205,7 +207,7 @@ export default function WithdrawFundsScreen({ navigation }) {
         onClose={() => setBankToRemove(null)}
         type="warning"
         title="Remove this bank account?"
-        message={bankToRemove ? `${bankToRemove.bankName}, ${masked(bankToRemove).toLowerCase()}. You can link it again later.` : ''}
+        message={bankToRemove ? `${bankToRemove.bankName}, ${bankToRemove.accountNumber}. You can link it again later.` : ''}
         buttons={[
           { text: 'Keep it', style: 'cancel', disabled: removing },
           { text: 'Remove', style: 'destructive', loading: removing, autoClose: false, onPress: handleDeleteBank },
