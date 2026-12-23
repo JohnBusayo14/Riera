@@ -1,19 +1,22 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { MapPin, Package, WifiOff } from 'lucide-react-native';
+import { MapPin, Package, Trash2, WifiOff } from 'lucide-react-native';
+import Toast from 'react-native-toast-message';
 import { useTheme } from '../context/ThemeContext';
 import apiClient from '../services/apiClient';
+import ProfessionalModal from '../components/ProfessionalModal';
 import {
-  Card, ChipRow, EmptyState, Photo, Screen, SearchField, SkeletonList, StatusPill, Text, space,
+  Button, Card, ChipRow, EmptyState, IconButton, Photo, Screen, SearchField, SkeletonList, StatusPill, Text, space,
 } from '../components/ui';
 import { money, orderRef, pick as getVal, shortDate } from '../utils/format';
 import { getValidUri } from '../utils/helpers';
 import { getStatus } from '../utils/orderStatus';
 
 const statusLabel = (order) => getStatus(getVal(order, 'status')).label;
+const isCancelled = (order) => String(getVal(order, 'status') || '').toLowerCase() === 'cancelled';
 
-function OrderCard({ order, onPress }) {
+function OrderCard({ order, onPress, onDelete }) {
   const { ui } = useTheme();
   const items = getVal(order, 'items') || [];
   const firstItem = items[0] || {};
@@ -39,6 +42,9 @@ function OrderCard({ order, onPress }) {
           <MapPin size={14} color={ui.inkFaint} />
           <Text variant="small" color="inkSoft" numberOfLines={1} style={{ flexShrink: 1 }}>{getVal(order, 'deliveryAddress') || 'Address not set'}</Text>
         </View>
+        {onDelete ? (
+          <IconButton icon={<Trash2 size={18} color={ui.inkSoft} />} label={`Delete cancelled order ${orderRef(getVal(order, 'id'))}`} variant="ghost" size={40} onPress={onDelete} style={{ marginVertical: -8, marginRight: -8 }} />
+        ) : null}
       </View>
     </Card>
   );
@@ -56,6 +62,26 @@ export default function OrderHistoryScreen() {
   const [ActiveFilter, setActiveFilter] = useState('All');
 
   const [LoadFailed, setLoadFailed] = useState(false);
+  // The cancelled orders the buyer is about to delete: one, or all of them.
+  const [ToDelete, setToDelete] = useState(null);
+  const [Deleting, setDeleting] = useState(false);
+  const Cancelled = useMemo(() => DbOrders.filter(isCancelled), [DbOrders]);
+
+  // Hides the orders from this list only. The seller, our team and the payment records keep them.
+  const DeleteOrders = async () => {
+    const ids = ToDelete.map((o) => String(getVal(o, 'id')));
+    setDeleting(true);
+    const results = await Promise.allSettled(ids.map((id) => apiClient.delete(`/orders/marketplace/${id}`)));
+    const gone = new Set(ids.filter((_, i) => results[i].status === 'fulfilled'));
+    setDbOrders((prev) => prev.filter((o) => !gone.has(String(getVal(o, 'id')))));
+    if (gone.size === ids.length) {
+      Toast.show({ type: 'success', text1: gone.size === 1 ? 'Order deleted' : `${gone.size} orders deleted` });
+    } else {
+      Toast.show({ type: 'error', text1: gone.size ? `${ids.length - gone.size} could not be deleted` : "We couldn't delete it", text2: 'Check your connection and try again.' });
+    }
+    setDeleting(false);
+    setToDelete(null);
+  };
 
   // One filter per status the customer actually has, so no filter is a dead end.
   const Filters = useMemo(() => {
@@ -103,6 +129,11 @@ export default function OrderHistoryScreen() {
     return Result.sort((a, b) => new Date(getVal(b, 'createdAt')) - new Date(getVal(a, 'createdAt')));
   }, [DbOrders, ActiveFilter, SearchQuery]);
 
+  // The filter disappears with its last order, so go back to everything.
+  useEffect(() => {
+    if (ActiveFilter !== 'All' && !DbOrders.some((o) => statusLabel(o) === ActiveFilter)) setActiveFilter('All');
+  }, [DbOrders, ActiveFilter]);
+
   const Retry = () => { setLoading(true); FetchOrders(); };
   const Filtering = ActiveFilter !== 'All' || SearchQuery.trim() !== '';
 
@@ -129,12 +160,34 @@ export default function OrderHistoryScreen() {
         <EmptyState icon={Package} title="No matching orders" body="Try a different product name or order number." action={Filtering ? 'Show all orders' : undefined} onAction={() => { setActiveFilter('All'); setSearchQuery(''); }} />
       ) : (
         <View style={{ gap: space.md }}>
+          {ActiveFilter === getStatus('Cancelled').label && Cancelled.length > 1 ? (
+            <Button title={`Delete all ${Cancelled.length} cancelled orders`} icon={Trash2} variant="soft" size="sm" onPress={() => setToDelete(Cancelled)} style={{ alignSelf: 'flex-start' }} />
+          ) : null}
           {FilteredOrders.map((order) => {
             const orderId = String(getVal(order, 'id'));
-            return <OrderCard key={orderId} order={order} onPress={() => Navigation.navigate('TrackingScreen', { orderId, order })} />;
+            return (
+              <OrderCard
+                key={orderId}
+                order={order}
+                onPress={() => Navigation.navigate('TrackingScreen', { orderId, order })}
+                onDelete={isCancelled(order) ? () => setToDelete([order]) : undefined}
+              />
+            );
           })}
         </View>
       )}
+
+      <ProfessionalModal
+        visible={!!ToDelete}
+        onClose={() => setToDelete(null)}
+        type="warning"
+        title={ToDelete?.length > 1 ? `Delete ${ToDelete.length} cancelled orders?` : 'Delete this cancelled order?'}
+        message="It disappears from your orders. Any refund is already in your wallet and stays there."
+        buttons={[
+          { text: 'Keep', style: 'cancel', disabled: Deleting },
+          { text: 'Delete', style: 'destructive', loading: Deleting, autoClose: false, onPress: DeleteOrders },
+        ]}
+      />
     </Screen>
   );
 }
