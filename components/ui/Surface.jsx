@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, Pressable, View } from 'react-native';
 import Animated, {
   useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming,
 } from 'react-native-reanimated';
@@ -243,9 +243,12 @@ export function SkeletonList({ count = 4, height = 92 }) {
   );
 }
 
-export function Avatar({ name, size = 48, tone = 'field', children }) {
+/** A round initial, or the person's photo when `uri` is given and loads. */
+export function Avatar({ name, size = 48, tone = 'field', uri, children }) {
   const { ui } = useTheme();
   const onField = tone === 'field';
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri]);
   return (
     <View
       style={{
@@ -265,6 +268,15 @@ export function Avatar({ name, size = 48, tone = 'field', children }) {
       >
         {(name || 'A').trim().charAt(0).toUpperCase()}
       </Text>
+      {uri && !failed ? (
+        <Image
+          source={{ uri }}
+          onError={() => setFailed(true)}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+          style={{ position: 'absolute', top: 0, left: 0, width: size, height: size }}
+        />
+      ) : null}
       {children}
     </View>
   );

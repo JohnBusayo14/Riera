@@ -86,7 +86,8 @@ export const Field = React.forwardRef(function Field(
   );
 });
 
-export function SearchField({ value, onChangeText, placeholder, style, ...props }) {
+/** `right` sits at the end of the box, after the clear button, for one more action such as "near me". */
+export function SearchField({ value, onChangeText, placeholder, style, right, ...props }) {
   const { ui } = useTheme();
   const { focused, handlers } = useFocus(props);
   return (
@@ -107,6 +108,7 @@ export function SearchField({ value, onChangeText, placeholder, style, ...props 
           <X size={18} color={ui.inkSoft} />
         </Pressable>
       ) : null}
+      {right}
     </View>
   );
 }

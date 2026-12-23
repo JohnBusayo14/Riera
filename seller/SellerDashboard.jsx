@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import Toast from 'react-native-toast-message';
 import {
   BadgeCheck, ClipboardList, Lock, Package, PackagePlus, ShieldCheck, Sprout, TriangleAlert, WifiOff,
 } from 'lucide-react-native';
@@ -11,7 +12,9 @@ import ConsoleScreen from '../components/ConsoleScreen';
 import ProfessionalModal from '../components/ProfessionalModal';
 import { sellerStage } from '../utils/orderStatus';
 import { CURRENCY, money, moneyOrBlank, pick } from '../utils/format';
-import { BigFigure, Button, Card, EmptyState, Notice, Row, RowGroup, Section, SkeletonList, Stat, Text, space } from '../components/ui';
+import { getValidUri } from '../utils/helpers';
+import { pickImage, toUpload } from '../utils/pickImage';
+import { Avatar, BigFigure, Button, Card, EmptyState, Notice, Row, RowGroup, Section, SkeletonList, Stat, Text, space } from '../components/ui';
 
 const listOf = (result) => (result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
 
@@ -31,19 +34,22 @@ const SellerDashboard = ({ navigation }) => {
   const [lowStock, setLowStock] = useState([]);
   const [topMovers, setTopMovers] = useState(null);
   const [askToVerify, setAskToVerify] = useState(false);
+  const [shopPhoto, setShopPhoto] = useState(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
 
   const isVerified = user?.isVerified === true;
   const isSeller = user?.role?.toUpperCase() === 'SELLER';
 
   const fetchDashboardData = useCallback(async () => {
     if (!isSeller) { setLoading(false); return; }
-    const [products, wallet, stats, overview, stock, movers] = await Promise.allSettled([
+    const [products, wallet, stats, overview, stock, movers, photo] = await Promise.allSettled([
       apiClient.get('/Products/seller/my-products'),
       apiClient.get('/wallet/balance'),
       apiClient.get('/seller/orders/profile-stats'),
       apiClient.get('/seller/orders/status-overview'),
       apiClient.get('/seller/orders/low-stock-alerts'),
       apiClient.get('/seller/orders/top-movers'),
+      apiClient.get('/seller/shop-photo'),
     ]);
 
     if (products.status === 'fulfilled') setProductCount(listOf(products).length);
@@ -56,6 +62,7 @@ const SellerDashboard = ({ navigation }) => {
     if (overview.status === 'fulfilled') setStatusOverview(listOf(overview));
     if (stock.status === 'fulfilled') setLowStock(listOf(stock));
     if (movers.status === 'fulfilled') setTopMovers(listOf(movers));
+    if (photo.status === 'fulfilled') setShopPhoto(photo.value.data?.url || null);
     setFailed([products, wallet, stats].every((r) => r.status === 'rejected'));
     setLoading(false);
   }, [isSeller]);
@@ -70,6 +77,25 @@ const SellerDashboard = ({ navigation }) => {
   }, [fetchDashboardData, isVerified, refreshUser]);
 
   const open = (route) => (isVerified ? navigation.navigate(route) : setAskToVerify(true));
+
+  // Buyers see this photo on the shop and next to every product
+  const changeShopPhoto = async () => {
+    if (savingPhoto) return;
+    const uri = await pickImage({ square: true, quality: 0.7 });
+    if (!uri) return;
+    setSavingPhoto(true);
+    try {
+      const body = new FormData();
+      body.append('photo', toUpload(uri));
+      const { data } = await apiClient.post('/seller/shop-photo', body, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 });
+      setShopPhoto(data?.url || null);
+      Toast.show({ type: 'success', text1: 'Shop photo saved', text2: 'Buyers see it on your shop.' });
+    } catch (error) {
+      Toast.show({ type: 'error', text1: "We couldn't save the photo", text2: error.response?.data?.message || 'Check your connection and try again.' });
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
 
   // The same stages as the orders screen, so the numbers match its filters
   const count = (stage) => (statusOverview || [])
@@ -131,6 +157,12 @@ const SellerDashboard = ({ navigation }) => {
 
       <Section title="Run your farm">
         <RowGroup>
+          <Row
+            leading={<Avatar name={user?.businessName || user?.name} uri={getValidUri(shopPhoto)} size={42} />}
+            title="Shop photo"
+            subtitle={savingPhoto ? 'Saving your photo…' : shopPhoto ? 'Buyers see it on your shop. Tap to change it' : 'Add a photo of your shop or farm'}
+            onPress={changeShopPhoto}
+          />
           <Row icon={ClipboardList} title="Orders to fill" subtitle="Accept, pack and send" right={lock} onPress={() => open('ActiveOrders')} />
           <Row icon={Package} title="Your products" subtitle={isVerified && productCount != null ? `${productCount} listed` : 'Prices, photos and sizes'} right={lock} onPress={() => open('Inventory')} />
           {isVerified ? <Row icon={BadgeCheck} title="Verification" subtitle="Your account is verified" onPress={() => navigation.navigate('SellerVerification')} /> : null}

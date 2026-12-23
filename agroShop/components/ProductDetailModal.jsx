@@ -58,7 +58,7 @@ function ShopProduct({ product, width, onPress }) {
   const gauge = product.gauges?.[0];
   return (
     <Card padded={false} onPress={onPress} accessibilityLabel={`${product.label}, ${gauge ? money(gauge.price) : 'no price yet'}`} style={{ width, overflow: 'hidden' }}>
-      <Photo uri={getValidUri(product.images?.[0])} round={0} iconSize={28} style={{ height: width * 0.72 }} />
+      <Photo uri={getValidUri(product.images?.[0])} icon={Store} round={0} iconSize={28} style={{ height: width * 0.72 }} />
       <View style={{ padding: space.sm }}>
         <Text variant="smallStrong" numberOfLines={1}>{product.label}</Text>
         <Text variant="label" color="inkSoft" numberOfLines={1}>{gauge ? `${moneyShort(gauge.price)} per ${gauge.weight} kg` : 'No sizes listed'}</Text>
@@ -209,7 +209,7 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
         style={{ flexGrow: 0, borderRadius: radius.lg }}
       >
         {product.images?.map((img, idx) => (
-          <Photo key={idx} uri={getValidUri(img)} round={0} iconSize={48} label={`${product.label}, photo ${idx + 1}`} style={{ width: photoWidth, height: photoWidth * 0.66 }} />
+          <Photo key={idx} uri={getValidUri(img)} icon={Store} round={0} iconSize={48} label={`${product.label}, photo ${idx + 1}`} style={{ width: photoWidth, height: photoWidth * 0.66 }} />
         ))}
       </ScrollView>
       {product.images?.length > 1 ? (
@@ -225,7 +225,7 @@ export default function ProductDetailModal({ visible, product, onClose, onAddToC
         accessibilityLabel={onVisitSeller ? `Visit ${product.sellerName}'s shop` : `Sold by ${product.sellerName}`}
         style={{ marginTop: space.lg, flexDirection: 'row', alignItems: 'center', gap: space.md }}
       >
-        <Avatar name={product.sellerName} size={46} />
+        <Avatar name={product.sellerName} uri={product.sellerPhoto} size={46} />
         <View style={{ flex: 1 }}>
           <Text variant="label" color="inkSoft">Sold by</Text>
           <Text variant="bodyStrong" numberOfLines={1}>{product.sellerName}</Text>
