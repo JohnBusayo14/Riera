@@ -60,7 +60,7 @@
         "expo-image-picker",
         {
           "photosPermission": "RieRa uses the photos you choose for your products, your shop photo and your ID check.",
-          "cameraPermission": false,
+          "cameraPermission": "RieRa uses the camera when you take a photo of the goods you are selling.",
           "microphonePermission": false
         }
       ],

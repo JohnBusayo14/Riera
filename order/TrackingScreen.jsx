@@ -13,9 +13,10 @@ import MutualRatingModal from '../components/MutualRatingModal';
 import DisputeModal from '../components/DisputeModal';
 import PriceSummary from './components/PriceSummary';
 import {
-  Button, Card, Dashes, EmptyState, IconButton, IconTile, Notice, Pill, RoadProgress, Row, RowGroup, Screen, Section, SkeletonList,
-  Text, space,
+  Button, Card, Dashes, EmptyState, IconButton, IconTile, Notice, Photo, Pill, RoadProgress, Row, RowGroup, Screen, Section, SkeletonList,
+  Text, radius, space,
 } from '../components/ui';
+import { getValidUri } from '../utils/helpers';
 import { clock, money, orderRef, shortDate } from '../utils/format';
 import { getStatus, isUnpaid } from '../utils/orderStatus';
 import { deliveryCost, paidToFarmer, sellerDelivers } from '../utils/delivery';
@@ -315,8 +316,19 @@ export default function TrackingScreen() {
   const goodsTotal = (order.items || []).reduce((sum, i) => sum + (i.quantity || 0) * (i.priceAtPurchase || 0), 0);
   const discount = goodsTotal + (Number(order.shippingFee) || 0) - total;
 
+  // The farmer's photo of the actual goods, sent with the delivery price.
+  const goodsPhoto = getValidUri(order.goodsPhotoUrl);
+
   const summary = (
     <Section title={mustPay ? 'What you pay' : 'What you ordered'}>
+      {goodsPhoto ? (
+        <View style={{ marginBottom: space.md }}>
+          <Photo uri={goodsPhoto} style={{ width: '100%', aspectRatio: 4 / 3 }} round={radius.lg} label="The farmer's photo of your goods" />
+          <Text variant="small" color="inkSoft" style={{ marginTop: space.xs }}>
+            {mustPay ? 'The farmer took this photo of your goods. Check it before you pay.' : "The farmer's photo of your goods."}
+          </Text>
+        </View>
+      ) : null}
       <PriceSummary
         totalLabel={mustPay ? 'Total to pay' : unpaid ? 'Total before delivery' : 'Total'}
         total={total}

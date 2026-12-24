@@ -13,11 +13,12 @@ import { getStatus, isUnpaid } from '../utils/orderStatus';
 import { money, orderRef, pick } from '../utils/format';
 import { paidToFarmer, sellerDelivers } from '../utils/delivery';
 import { getValidUri } from '../utils/helpers';
+import { toUpload } from '../utils/pickImage';
 import DeliveryFallback from './components/DeliveryFallback';
 import DeliveryPriceSheet from './components/DeliveryPriceSheet';
 import {
   BigFigure, Button, Card, EmptyState, IconButton, KeyValue, Notice, Photo, RoadProgress, Row, RowGroup, Screen, Section, Sheet,
-  SkeletonList, StatusPill, TearLine, Text, space,
+  SkeletonList, StatusPill, TearLine, Text, radius, space,
 } from '../components/ui';
 
 const COMMISSION = 0.05;
@@ -132,8 +133,16 @@ export default function SellerOrderDetails({ route, navigation }) {
   };
 
   const handleAccept = () => send('accept', () => apiClient.post(`/seller/orders/${orderId}/action`, { action: 'confirm' }), 'Order accepted', "We couldn't accept the order");
-  const handlePrice = async (deliveryPrice) => {
-    const ok = await send('price', () => apiClient.post(`/seller/orders/${orderId}/action`, { action: 'confirm', deliveryPrice }), 'Price sent to the buyer', "We couldn't send the price");
+  // The photo goes first: the server won't take a price without one.
+  const handlePrice = async (deliveryPrice, newPhoto) => {
+    const ok = await send('price', async () => {
+      if (newPhoto) {
+        const body = new FormData();
+        body.append('photo', toUpload(newPhoto));
+        await apiClient.post(`/seller/orders/${orderId}/goods-photo`, body, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 });
+      }
+      await apiClient.post(`/seller/orders/${orderId}/action`, { action: 'confirm', deliveryPrice });
+    }, 'Price and photo sent to the buyer', "We couldn't send the price");
     if (ok) setShowPrice(false);
   };
   const handleDecline = async () => {
@@ -177,6 +186,7 @@ export default function SellerOrderDetails({ route, navigation }) {
   const receiverName = pick(order, 'receiverName') || 'Buyer';
   const receiverPhone = pick(order, 'receiverPhone');
   const address = pick(order, 'deliveryAddress');
+  const goodsPhoto = getValidUri(pick(order, 'goodsPhotoUrl'));
   const hasDriver = !!pick(order, 'driverId');
   const driverName = pick(order, 'driverName');
   const onTheRoad = ['dispatched', 'shipped', 'intransit', 'arrived', 'delivered'].includes(key);
@@ -242,6 +252,14 @@ export default function SellerOrderDetails({ route, navigation }) {
             );
           })}
         </RowGroup>
+        {goodsPhoto ? (
+          <View style={{ marginTop: space.md }}>
+            <Photo uri={goodsPhoto} style={{ width: '100%', aspectRatio: 4 / 3 }} round={radius.lg} label="Your photo of the goods" />
+            <Text variant="small" color="inkSoft" style={{ marginTop: space.xs }}>
+              {unpaid ? 'The buyer sees this photo with your price. Change it when you change the price.' : 'The photo the buyer saw before paying.'}
+            </Text>
+          </View>
+        ) : null}
       </Section>
 
       <Section title="Deliver to">
@@ -330,6 +348,7 @@ export default function SellerOrderDetails({ route, navigation }) {
         current={key === 'awaitingpayment' ? shippingFee : null}
         tip={tip}
         address={address}
+        photo={pick(order, 'goodsPhotoUrl')}
         saving={processing === 'price'}
         onSend={handlePrice}
       />
