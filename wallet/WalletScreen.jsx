@@ -5,6 +5,7 @@ import {
   ArrowDownLeft, ArrowUpRight, Eye, EyeOff, KeyRound, Landmark, Plus, ReceiptText, WifiOff,
 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../auth/AuthContext';
 import { walletApi } from '../api/walletApi';
 import apiClient from '../services/apiClient';
 import ProfessionalModal from '../components/ProfessionalModal';
@@ -56,6 +57,9 @@ const settleTopUps = async (list) => {
 
 export default function WalletScreen({ navigation }) {
   const { ui } = useTheme();
+  const { currentUser } = useAuth();
+  // Buyers can only add money and spend it on orders. Sellers and drivers also withdraw.
+  const isBuyer = String(pick(currentUser, 'role') || '').toUpperCase() === 'BUYER';
   const [balance, setBalance] = useState(0);
   const [held, setHeld] = useState(0);
   const [transactions, setTransactions] = useState([]);
@@ -171,7 +175,7 @@ export default function WalletScreen({ navigation }) {
         ) : null}
         <View style={{ flexDirection: 'row', gap: space.md, marginTop: space.xl }}>
           <Button title="Add money" icon={Plus} variant="accent" grow onPress={() => navigation.navigate('AddFunds')} />
-          <Button title="Withdraw" icon={ArrowUpRight} variant="onField" grow onPress={onWithdraw} />
+          {isBuyer ? null : <Button title="Withdraw" icon={ArrowUpRight} variant="onField" grow onPress={onWithdraw} />}
         </View>
       </Card>
 
@@ -181,20 +185,22 @@ export default function WalletScreen({ navigation }) {
         <Stat label="Out this month" value={showBalance ? money(month.expenses) : HIDDEN} />
       </Card>
 
-      <RowGroup style={{ marginTop: space.md }}>
-        <Row
-          icon={Landmark}
-          title="Link a bank account"
-          subtitle="Where your withdrawals are paid"
-          onPress={() => navigation.navigate('LinkBankAccount')}
-        />
-        <Row
-          icon={KeyRound}
-          title={hasPin ? 'Change wallet PIN' : 'Set a wallet PIN'}
-          subtitle="Protects your withdrawals"
-          onPress={() => navigation.navigate('SetPin')}
-        />
-      </RowGroup>
+      {isBuyer ? null : (
+        <RowGroup style={{ marginTop: space.md }}>
+          <Row
+            icon={Landmark}
+            title="Link a bank account"
+            subtitle="Where your withdrawals are paid"
+            onPress={() => navigation.navigate('LinkBankAccount')}
+          />
+          <Row
+            icon={KeyRound}
+            title={hasPin ? 'Change wallet PIN' : 'Set a wallet PIN'}
+            subtitle="Protects your withdrawals"
+            onPress={() => navigation.navigate('SetPin')}
+          />
+        </RowGroup>
+      )}
 
       <Section title="Transactions">
         <Segmented options={FILTERS} value={filter} onChange={(id) => { setFilter(id); setLimit(PAGE); }} style={{ marginBottom: space.md }} />
@@ -202,7 +208,7 @@ export default function WalletScreen({ navigation }) {
           <EmptyState
             icon={ReceiptText}
             title={transactions.length ? 'Nothing here yet' : 'No transactions yet'}
-            body={transactions.length ? 'Choose another filter to see the rest.' : 'Top-ups, orders and withdrawals will show here.'}
+            body={transactions.length ? 'Choose another filter to see the rest.' : `Top-ups${isBuyer ? ' and orders' : ', orders and withdrawals'} will show here.`}
           />
         ) : (
           <RowGroup>

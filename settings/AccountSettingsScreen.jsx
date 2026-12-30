@@ -73,7 +73,7 @@ function PasswordSheet({ visible, onClose }) {
 }
 
 /** Asks for the password, then deletes. The server says what has to be finished first. */
-function DeleteAccountSheet({ visible, onClose, onDeleted }) {
+function DeleteAccountSheet({ visible, onClose, onDeleted, isBuyer }) {
   const [password, setPassword] = useState('');
   const [wrong, setWrong] = useState('');
   const [problem, setProblem] = useState(null); // null | { title, body, help }
@@ -124,7 +124,9 @@ function DeleteAccountSheet({ visible, onClose, onDeleted }) {
         </Notice>
       ) : null}
       <Text color="inkSoft" style={{ marginBottom: space.lg }}>
-        {`This cannot be undone. Your details, ID photos and bank accounts are removed. Withdraw your money first: anything under ${moneyShort(1000)} is too small to withdraw and will be lost.`}
+        {isBuyer
+          ? `This cannot be undone. Your details are removed. Spend the money in your wallet first, or message our support team to get it refunded: anything under ${moneyShort(1000)} will be lost.`
+          : `This cannot be undone. Your details, ID photos and bank accounts are removed. Withdraw your money first: anything under ${moneyShort(1000)} is too small to withdraw and will be lost.`}
       </Text>
       <Field
         label="Your password"
@@ -286,7 +288,7 @@ export default function AccountSettingsScreen() {
       )}
 
       <PasswordSheet visible={changingPassword} onClose={() => setChangingPassword(false)} />
-      <DeleteAccountSheet visible={deletingAccount} onClose={() => setDeletingAccount(false)} onDeleted={handleDeleted} />
+      <DeleteAccountSheet visible={deletingAccount} onClose={() => setDeletingAccount(false)} onDeleted={handleDeleted} isBuyer={(user.role || '').toUpperCase() === 'BUYER'} />
     </Screen>
   );
 }
