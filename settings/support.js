@@ -5,7 +5,7 @@ import Toast from 'react-native-toast-message';
 export const SUPPORT = {
   whatsapp: 'https://wa.me/message/5Y7ISQFRXKLBJ1',
   phone: '063-9272097',
-  email: 'support@riera.com',
+  email: 'rieraagromart@gmail.com',
   hours: '8am to 6pm',
 };
 
