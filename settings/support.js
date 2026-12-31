@@ -13,8 +13,8 @@ const open = (url, problem) => Linking.openURL(url).catch(() => {
   Toast.show({ type: 'error', text1: problem, text2: `You can also email ${SUPPORT.email}.` });
 });
 
-/** The RieRa website, where the terms and policies live. */
-export const WEBSITE = 'https://riera-website.vercel.app';
+/** The RieRa website (riera-web, on Railway), where the terms and policies live. */
+export const WEBSITE = 'https://riera.gospelar.com';
 
 export const openWebsite = (path = '') => Linking.openURL(`${WEBSITE}${path}`).catch(() => {
   Toast.show({ type: 'error', text1: "We couldn't open the page", text2: `Visit ${WEBSITE.replace('https://', '')}${path} in your browser.` });
